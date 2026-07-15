@@ -1,14 +1,18 @@
 import * as React from "react";
+import { uploadVideo } from "../api/client";
+import type { VideoUploadResponse } from "../types/analysis";
 
 interface VideoUploaderProps {
-  onVideoSelected: (file: File, url: string) => void;
+  onVideoSelected: (file: File, response: VideoUploadResponse) => void;
   onError: (message: string) => void;
 }
 
 const MAX_FILE_SIZE_MB = 200;
 
 export function VideoUploader({ onVideoSelected, onError }: VideoUploaderProps) {
-  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+  const [uploading, setUploading] = React.useState(false);
+
+  async function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -25,16 +29,25 @@ export function VideoUploader({ onVideoSelected, onError }: VideoUploaderProps) 
     }
 
     onError("");
-    onVideoSelected(file, URL.createObjectURL(file));
+    setUploading(true);
+    try {
+      const response = await uploadVideo(file);
+      onVideoSelected(file, response);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "视频上传失败，请稍后重试。");
+      event.target.value = "";
+    } finally {
+      setUploading(false);
+    }
   }
 
   return (
     <div className="upload-panel">
       <label className="upload-button">
-        上传本地视频
-        <input type="file" accept="video/mp4" onChange={handleChange} />
+        {uploading ? "上传中..." : "上传本地视频"}
+        <input type="file" accept="video/mp4" onChange={handleChange} disabled={uploading} />
       </label>
-      <p className="hint">支持 MP4，当前 Mock 原型限制单个文件不超过 {MAX_FILE_SIZE_MB}MB。</p>
+      <p className="hint">支持 MP4，文件会保存到本地 FastAPI 服务，分析结果仍使用 Mock。</p>
     </div>
   );
 }

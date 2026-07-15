@@ -6,7 +6,7 @@ import { VideoPlayer } from "./components/VideoPlayer";
 import { getTrimError, VideoTrimmer } from "./components/VideoTrimmer";
 import { VideoUploader } from "./components/VideoUploader";
 import { analysisStages, mockAnalysis } from "./data/mock-analysis";
-import type { AnalysisResult as AnalysisResultType, Roi } from "./types/analysis";
+import type { AnalysisResult as AnalysisResultType, Roi, VideoUploadResponse } from "./types/analysis";
 
 type Step = "setup" | "analyzing" | "result";
 
@@ -28,6 +28,7 @@ function formatRoi(roi: Roi | null) {
 
 export default function App() {
   const [videoFile, setVideoFile] = React.useState<File | null>(null);
+  const [videoId, setVideoId] = React.useState("");
   const [videoUrl, setVideoUrl] = React.useState("");
   const [duration, setDuration] = React.useState(0);
   const [startTime, setStartTime] = React.useState(0);
@@ -40,23 +41,17 @@ export default function App() {
   const [stage, setStage] = React.useState("");
   const [result, setResult] = React.useState<AnalysisResultType | null>(null);
 
-  React.useEffect(() => {
-    return () => {
-      if (videoUrl) URL.revokeObjectURL(videoUrl);
-    };
-  }, [videoUrl]);
-
-  function handleVideoSelected(file: File, url: string) {
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
+  function handleVideoSelected(file: File, response: VideoUploadResponse) {
     setVideoFile(file);
-    setVideoUrl(url);
-    setDuration(0);
+    setVideoId(response.video_id);
+    setVideoUrl(response.preview_url);
+    setDuration(response.duration);
     setStartTime(0);
-    setEndTime(4);
+    setEndTime(Math.min(4, Math.max(0, Number(response.duration.toFixed(1)))));
     setRoi(null);
     setResult(null);
     setStep("setup");
-    setMessage("视频已载入，请预览并框选主体。");
+    setMessage(`视频上传成功：${response.video_id}。请预览并框选主体。`);
   }
 
   function handleDuration(nextDuration: number) {
@@ -65,7 +60,7 @@ export default function App() {
   }
 
   function validateBeforeAnalysis() {
-    if (!videoFile || !videoUrl) return "请先上传一个 MP4 视频。";
+    if (!videoFile || !videoUrl || !videoId) return "请先上传一个 MP4 视频。";
     const trimError = getTrimError(duration, startTime, endTime);
     if (trimError) return trimError;
     if (!roi) return "请在视频画面上拖拽框选人物或主体。";
@@ -157,6 +152,7 @@ export default function App() {
             <div className="panel compact-panel">
               <div className="section-title">当前 ROI 数据</div>
               <pre className="roi-data">{formatRoi(roi)}</pre>
+              {videoId ? <p className="hint">当前 video_id：{videoId}</p> : null}
             </div>
             <QuestionInput question={question} onChange={setQuestion} onMessage={setMessage} />
             <button type="button" className="primary-button wide-button" onClick={startMockAnalysis}>
