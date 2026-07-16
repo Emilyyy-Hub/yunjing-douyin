@@ -292,3 +292,60 @@ MVP 默认每秒抽取 1 帧，最多返回 30 帧。成功响应：
 ```
 
 `output_directory` 和 `frames` 只返回后端静态文件 URL，不返回服务器绝对磁盘路径。
+
+## 7. VGGT 相机参数分析（可选增强）
+
+```http
+POST /api/videos/{video_id}/vggt/analyze
+```
+
+该接口只消费第 6 节已生成的 JPG 抽帧，使用独立 VGGT 环境执行可选增强分析。它不替换第一版 Mock 分析，也不直接生成 Three.js 教学路线。默认最多从完整抽帧序列中均匀选择 8 帧。
+
+成功响应：
+
+```json
+{
+  "video_id": "video_001",
+  "status": "completed",
+  "provider": "vggt",
+  "model": "VGGT-1B",
+  "frame_count": 2,
+  "frames": [
+    "/processed/video_001/frames/frame_0001.jpg",
+    "/processed/video_001/frames/frame_0002.jpg"
+  ],
+  "device": "NVIDIA GPU",
+  "precision": "bfloat16",
+  "image_size": {
+    "height": 518,
+    "width": 518
+  },
+  "pose_convention": "OpenCV camera-from-world, x-right y-down z-forward",
+  "cameras": [
+    {
+      "frame": "frame_0001.jpg",
+      "extrinsic": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]],
+      "intrinsic": [[500, 0, 259], [0, 500, 259], [0, 0, 1]]
+    }
+  ]
+}
+```
+
+约束：
+
+- `extrinsic` 使用 OpenCV 的 camera-from-world 约定，不是 Three.js 坐标；
+- 该结果不承诺厘米级尺度，不得直接表述为真实米制轨迹；
+- 未抽帧返回 HTTP 409；
+- 独立环境、权重或 CUDA 不可用返回 HTTP 503；
+- Worker 执行失败返回 HTTP 500，但不向前端暴露本机绝对路径；
+- 当前实现明确拒绝 CPU 推理，真实分析失败时前端继续保留原有 Mock 流程。
+- 默认公开 `facebook/VGGT-1B` 原始权重按非商业用途管理；商业使用必须另行确认官方授权。
+
+运行环境变量：
+
+- `VGGT_RUNTIME_DIR`：独立环境根目录，Windows 默认 `E:\vggt-runtime`；
+- `VGGT_PYTHON`：独立环境 Python 路径；
+- `VGGT_WEIGHT_PATH`：官方 safetensors 权重路径；
+- `VGGT_CACHE_DIR`：Hugging Face 缓存目录；
+- `VGGT_MAX_FRAMES`：输入帧数，默认 8，上限 16；
+- `VGGT_TIMEOUT_SECONDS`：Worker 超时秒数，默认 900。
