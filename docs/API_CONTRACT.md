@@ -349,3 +349,45 @@ POST /api/videos/{video_id}/vggt/analyze
 - `VGGT_CACHE_DIR`：Hugging Face 缓存目录；
 - `VGGT_MAX_FRAMES`：输入帧数，默认 8，上限 16；
 - `VGGT_TIMEOUT_SECONDS`：Worker 超时秒数，默认 900。
+
+## 8. 公开 Gaussian 样例 manifest（Viewer 可选增强）
+
+```http
+GET /api/gaussian/samples/{scene_id}
+```
+
+该接口只读取运维人员明确配置并完成许可审核的公开样例 manifest，不创建训练任务，也不读取用户视频目录。当前尚未配置或批准公开样例，因此默认返回 HTTP 404。
+
+未来合法样例的响应至少包含：
+
+```json
+{
+  "schema_version": "1.0",
+  "scene_id": "licensed-scene",
+  "status": "completed",
+  "provider": "external_public_sample",
+  "data_mode": "public_sample",
+  "source": "公开来源名称",
+  "source_url": "https://example.org/source",
+  "asset_license": "明确的资产许可证",
+  "redistribution_allowed": false,
+  "data_nature": "external_pre_generated_gaussian",
+  "format": "ksplat",
+  "file_size_bytes": 123456,
+  "model_url": "https://example.org/model.ksplat",
+  "is_real_training": false,
+  "is_user_video": false,
+  "is_current_upload_result": false,
+  "vggt_real_inference_enabled": false,
+  "user_video_3dgs_training_enabled": false
+}
+```
+
+约束：
+
+- `data_mode` 必须为 `public_sample`；
+- 只接受 `.ply`、`.splat` 或 `.ksplat` 对应格式；
+- 模型地址必须是安全相对 URL 或无凭据的 HTTPS URL；
+- 公开样例所有用户视频、当前上传、真实推理和真实训练标识必须为 `false`；
+- manifest 不存在返回 HTTP 404，JSON、字段或真实性校验失败返回 HTTP 422；
+- 代码的 MIT 许可证不自动授予样例资产再分发权，资产许可必须独立审核。

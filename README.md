@@ -62,6 +62,7 @@
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md)：视频上传与分析接口契约。
 - [docs/TASKS.md](docs/TASKS.md)：按依赖和优先级排列的开发任务。
 - [docs/3DGS_SCAFFOLD.md](docs/3DGS_SCAFFOLD.md)：3DGS 工程接口、真实输入验证和 manifest 边界。
+- [docs/3DGS_VIEWER.md](docs/3DGS_VIEWER.md)：Gaussian Viewer 接入、公开样例真实性边界和验证状态。
 - [AGENTS.md](AGENTS.md)：Codex 后续开发规则、边界和禁止事项。
 
 ## 当前阶段

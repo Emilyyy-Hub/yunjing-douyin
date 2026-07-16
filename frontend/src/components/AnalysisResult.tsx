@@ -1,4 +1,5 @@
 import type { AnalysisResult as AnalysisResultType } from "../types/analysis";
+import { ConfiguredGaussianSplatViewer } from "../gaussian-viewer/ConfiguredGaussianSplatViewer";
 import { MotionScene3D } from "./MotionScene3D";
 
 interface AnalysisResultProps {
@@ -56,7 +57,10 @@ export function AnalysisResult({ result, onReset }: AnalysisResultProps) {
           重新分析
         </button>
       </div>
-      <MotionScene3D subjectPath={result.subject_path} cameraPath={result.camera_path} />
+      <div className="result-viewers">
+        <MotionScene3D subjectPath={result.subject_path} cameraPath={result.camera_path} />
+        <ConfiguredGaussianSplatViewer />
+      </div>
     </div>
   );
 }
