@@ -174,6 +174,12 @@ class GaussianInputValidator:
             warnings=warnings,
         )
 
+    def validate_scene_package(self, video_id: str):
+        """Validate the RC1 canonical package without changing the legacy API contract."""
+        from app.scene_contract.validation import ScenePackageValidator
+
+        return ScenePackageValidator(self.processed_root).validate(video_id)
+
     @staticmethod
     def _find_colmap_file(directory: Path, stem: str) -> Path | None:
         for suffix in (".bin", ".txt"):

@@ -71,3 +71,11 @@
 
 # yunjing-douyin
 
+## 增强工程边界状态
+
+仓库当前还包含 FFmpeg 抽帧、受保护的 VGGT 接入骨架、3DGS Provider
+骨架、Gaussian Splat Viewer，以及候选冻结的
+`VGGT → Canonical Scene Package → 3DGS Adapter` RC1 数据契约。这些工程
+边界不代表本机已经完成真实 VGGT 推理或用户视频 3DGS 训练。契约说明见
+[`docs/SCENE_PACKAGE_CONTRACT.md`](docs/SCENE_PACKAGE_CONTRACT.md)。
+

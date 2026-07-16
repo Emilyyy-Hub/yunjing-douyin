@@ -343,12 +343,20 @@ POST /api/videos/{video_id}/vggt/analyze
 
 运行环境变量：
 
-- `VGGT_RUNTIME_DIR`：独立环境根目录，Windows 默认 `E:\vggt-runtime`；
+- `VGGT_RUNTIME_DIR`：独立环境根目录；必须由部署环境配置，不在仓库中写死本机路径；
 - `VGGT_PYTHON`：独立环境 Python 路径；
 - `VGGT_WEIGHT_PATH`：官方 safetensors 权重路径；
 - `VGGT_CACHE_DIR`：Hugging Face 缓存目录；
 - `VGGT_MAX_FRAMES`：输入帧数，默认 8，上限 16；
 - `VGGT_TIMEOUT_SECONDS`：Worker 超时秒数，默认 900。
+
+## 8. Canonical Scene Package（内部数据边界，非新增 HTTP API）
+
+VGGT 相机响应不直接等于 3DGS 输入。RC1 在内部增加独立的 Canonical
+Scene Package，再由 Adapter 生成 COLMAP 兼容输出。版本为
+`1.0.0-rc1 / release_candidate`。本轮未新增路由，也未改变第 6、7 节现有
+HTTP 字段。完整字段、坐标约定、Provenance、Artifact 哈希和状态映射见
+[`SCENE_PACKAGE_CONTRACT.md`](SCENE_PACKAGE_CONTRACT.md)。
 
 ## 8. 公开 Gaussian 样例 manifest（Viewer 可选增强）
 

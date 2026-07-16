@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-DEFAULT_RUNTIME_DIR = Path("E:/vggt-runtime")
+DEFAULT_RUNTIME_DIR = Path.home() / ".cache" / "yunjing" / "vggt-runtime"
 DEFAULT_WEIGHT_RELATIVE_PATH = Path(
     "weights/facebook--VGGT-1B-noncommercial/model.safetensors"
 )

@@ -1,5 +1,12 @@
 # 3DGS 工程接入骨架
 
+> RC1 更新：本文后续的 `gaussian-input` 是早期 legacy 边界，现有接口为
+> 兼容测试仍保留；它不再定义统一契约。新的权威边界是
+> [`SCENE_PACKAGE_CONTRACT.md`](SCENE_PACKAGE_CONTRACT.md) 中的
+> `scene-package/manifest.json + camera-analysis.json`，COLMAP 位于独立
+> `adapters/colmap/` 层。缺少 COLMAP 时可以 `schema_valid`，但不能
+> `adapter_ready` 或 `training_ready`。
+
 ## 当前阶段
 
 当前只完成可替换的 3D Gaussian Splatting 工程接口和数据边界：
