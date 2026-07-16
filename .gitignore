@@ -35,5 +35,8 @@ backend/.ffmpeg/
 *.ckpt
 *.pth
 *.pt
+*.ply
+*.splat
+*.ksplat
 .cache/huggingface/
 huggingface-cache/
