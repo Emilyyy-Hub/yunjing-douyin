@@ -262,3 +262,33 @@ GET /api/analyze/{analysis_id}
 - 必须包含 `status: "failed"`；
 - 必须包含可展示给用户的错误提示；
 - 必须允许前端回退到 Mock 演示或引导用户重新分析。
+
+## 6. 抽取视频帧
+
+```http
+POST /api/videos/{video_id}/extract-frames
+```
+
+MVP 默认每秒抽取 1 帧，最多返回 30 帧。成功响应：
+
+```json
+{
+  "video_id": "video_001",
+  "status": "completed",
+  "frame_count": 13,
+  "frame_interval": 1.0,
+  "output_directory": "/processed/video_001/frames",
+  "frames": [
+    "/processed/video_001/frames/frame_0001.jpg"
+  ],
+  "video_metadata": {
+    "duration": 12.6,
+    "width": 640,
+    "height": 360,
+    "fps": 30.0,
+    "codec": "h264"
+  }
+}
+```
+
+`output_directory` 和 `frames` 只返回后端静态文件 URL，不返回服务器绝对磁盘路径。

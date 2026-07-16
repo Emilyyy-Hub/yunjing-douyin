@@ -4,7 +4,7 @@ from uuid import uuid4
 from fastapi import UploadFile
 
 
-UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
+UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads"
 MAX_FILE_SIZE = 200 * 1024 * 1024
 
 

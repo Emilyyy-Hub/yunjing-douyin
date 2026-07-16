@@ -2,9 +2,38 @@ node_modules/
 dist/
 .env
 .DS_Store
+
+# Frontend build and development artifacts
+frontend/vite-cache/
+*.tsbuildinfo
+*.log
+
+# Python environments and caches
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Runtime uploads and generated processing results
 backend/app/uploads/*
 !backend/app/uploads/.gitkeep
-__pycache__/
-*.pyc
-backend/.venv/
-*.log
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/processed/*
+!backend/processed/.gitkeep
+backend/.ffmpeg/
+
+# Model weights and model caches must remain outside Git
+/weights/
+/model-weights/
+/backend/model-weights/
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+.cache/huggingface/
+huggingface-cache/

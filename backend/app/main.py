@@ -4,9 +4,11 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.health import router as health_router
 from app.api.videos import router as videos_router
+from app.services.frame_extractor import PROCESSED_DIR, ensure_processed_dir
 from app.services.video_storage import UPLOAD_DIR, ensure_upload_dir
 
 ensure_upload_dir()
+ensure_processed_dir()
 
 app = FastAPI(title="同款运镜教练 API")
 
@@ -26,3 +28,4 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(videos_router)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
+app.mount("/processed", StaticFiles(directory=PROCESSED_DIR), name="processed")
