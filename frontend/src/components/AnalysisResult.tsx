@@ -1,21 +1,31 @@
 import type { AnalysisResult as AnalysisResultType } from "../types/analysis";
-import { ConfiguredGaussianSplatViewer } from "../gaussian-viewer/ConfiguredGaussianSplatViewer";
+import { GaussianSplatViewer } from "../gaussian-viewer/GaussianSplatViewer";
+import type { PublicGaussianSampleManifest } from "../gaussian-viewer/types";
 import { MotionScene3D } from "./MotionScene3D";
 
 interface AnalysisResultProps {
   result: AnalysisResultType;
   onReset: () => void;
+  title?: string;
+  gaussianManifest?: PublicGaussianSampleManifest | null;
+  gaussianAvailabilityMessage?: string;
 }
 
 function formatPath(path: AnalysisResultType["subject_path"]) {
   return path.map((point) => `t=${point.t}s: (${point.x}, ${point.y}, ${point.z})`).join(" -> ");
 }
 
-export function AnalysisResult({ result, onReset }: AnalysisResultProps) {
+export function AnalysisResult({
+  result,
+  onReset,
+  title = "分析结果",
+  gaussianManifest = null,
+  gaussianAvailabilityMessage = "Gaussian 结果不可用，因此未创建 Viewer。",
+}: AnalysisResultProps) {
   return (
     <div className="result-layout">
       <div className="panel result-summary">
-        <div className="section-title">Mock 分析结果</div>
+        <div className="section-title">{title}</div>
         <div className="shot-row">
           <div>
             <span className="label">运镜类型</span>
@@ -59,7 +69,14 @@ export function AnalysisResult({ result, onReset }: AnalysisResultProps) {
       </div>
       <div className="result-viewers">
         <MotionScene3D subjectPath={result.subject_path} cameraPath={result.camera_path} />
-        <ConfiguredGaussianSplatViewer />
+        {gaussianManifest ? (
+          <GaussianSplatViewer manifest={gaussianManifest} />
+        ) : (
+          <section className="panel viewer-unavailable">
+            <div className="section-title">Gaussian Splat Viewer</div>
+            <p>{gaussianAvailabilityMessage}</p>
+          </section>
+        )}
       </div>
     </div>
   );

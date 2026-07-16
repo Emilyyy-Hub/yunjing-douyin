@@ -65,10 +65,14 @@ const responses: unknown[] = [
   },
 ];
 
-globalThis.fetch = async () => new Response(JSON.stringify(responses.shift()), {
-  status: 200,
-  headers: { "Content-Type": "application/json" },
-});
+const requests: Array<{ url: string; method: string }> = [];
+globalThis.fetch = async (input, init) => {
+  requests.push({ url: String(input), method: init?.method ?? "GET" });
+  return new Response(JSON.stringify(responses.shift()), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+};
 
 async function main() {
   const created = await createAnalysisTask({ video_id: "video_0123456789ab", data_mode: "mock" });
@@ -82,6 +86,8 @@ async function main() {
 
   const resumed = await resumeSavedAnalysisTask({ intervalMs: 200 });
   assert.equal(resumed?.analysis_id, created.analysis_id);
+  assert.deepEqual(requests.map((request) => request.method), ["POST", "GET", "GET", "GET"]);
+  assert.equal(requests.filter((request) => request.method === "POST").length, 1, "resume must not create another task");
 
   console.log("Analysis task client boundary tests passed.");
 }

@@ -85,3 +85,8 @@
 Mock Executor 能完成任务；公开样例未配置，真实 Executor 未启用，二者均会
 返回明确失败状态且不会静默回退 Mock。接口见 [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)。
 
+前端现已统一通过该任务接口创建、轮询和恢复查询，并明确区分 Mock 演示、
+公开预生成样例和用户真实计算三种模式。页面刷新只恢复已保存的
+`analysis_id`，不会重复创建任务；Viewer 只加载结果 manifest 中实际标记为
+可用且通过校验的资源。该接入不代表真实 VGGT 或用户视频 3DGS 已启用。
+

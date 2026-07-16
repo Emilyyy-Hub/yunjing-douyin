@@ -74,6 +74,7 @@ export type AnalysisTaskStage =
 
 export type AnalysisResultStatus = "unavailable" | "partial" | "ready" | "invalid";
 export type AnalysisDataMode = "mock" | "public_sample" | "offline_real_sample" | "user_video_real";
+export type FrontendAnalysisDataMode = Extract<AnalysisDataMode, "mock" | "public_sample" | "user_video_real">;
 
 export type AnalysisTaskErrorCode =
   | "input_unavailable"

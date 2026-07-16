@@ -1,18 +1,61 @@
+import { getAnalysisMode } from "../data/analysis-modes";
+import type { AnalysisTaskError, AnalysisTaskStatusResponse, FrontendAnalysisDataMode } from "../types/analysis";
+
 interface AnalysisProgressProps {
-  stage: string;
-  progress: number;
+  mode: FrontendAnalysisDataMode;
+  task: AnalysisTaskStatusResponse | null;
+  error: AnalysisTaskError | null;
+  message: string;
+  restored: boolean;
+  polling: boolean;
+  onRetryQuery: () => void;
+  onReset: () => void;
 }
 
-export function AnalysisProgress({ stage, progress }: AnalysisProgressProps) {
+const STAGE_LABELS: Record<string, string> = {
+  created: "任务已创建",
+  queued: "任务已排队",
+  extracting_frames: "正在提取视频帧",
+  analyzing_camera: "正在分析相机数据",
+  validating_scene_package: "正在验证场景数据",
+  converting_coordinates: "正在转换可视化坐标",
+  preparing_3dgs_input: "正在准备 3DGS 输入",
+  preparing_result: "正在准备结果",
+  completed: "任务已完成",
+};
+
+export function AnalysisProgress({ mode, task, error, message, restored, polling, onRetryQuery, onReset }: AnalysisProgressProps) {
+  const definition = getAnalysisMode(mode);
+  const progress = task?.progress ?? 0;
+  const stage = task ? STAGE_LABELS[task.stage] ?? task.stage : "正在创建任务";
   return (
     <div className="panel progress-panel">
-      <div className="section-title">Mock 分析中</div>
+      <div className="scene-header">
+        <div className="section-title">后端任务状态</div>
+        <span className={`mode-badge ${mode}`}>{definition.badge}</span>
+      </div>
+      {restored ? <div className="message success">已根据保存的 analysis_id 恢复查询，没有重复创建任务。</div> : null}
       <div className="progress-bar" aria-label="分析进度">
         <div style={{ width: `${progress}%` }} />
       </div>
       <div className="progress-copy">
         <strong>{progress}%</strong>
         <span>{stage}</span>
+      </div>
+      {task ? <p className="hint">状态：{task.status} · 结果：{task.result_status} · analysis_id：{task.analysis_id}</p> : null}
+      {task?.warnings.map((warning) => <div className="message warning" key={warning}>{warning}</div>)}
+      {error || message ? (
+        <div className="message warning task-error" role="alert">
+          <strong>{error?.code ?? "request_error"}</strong>
+          <span>{error?.message ?? message}</span>
+          {error ? <small>阶段：{STAGE_LABELS[error.stage] ?? error.stage} · 可重试：{error.retryable ? "是" : "否"}</small> : null}
+        </div>
+      ) : null}
+      <div className="scene-controls">
+        {(polling || error?.retryable) && task ? (
+          <button type="button" className="secondary-button" onClick={onRetryQuery}>重新查询</button>
+        ) : null}
+        {!polling ? <button type="button" className="secondary-button" onClick={onReset}>返回设置</button> : null}
       </div>
     </div>
   );

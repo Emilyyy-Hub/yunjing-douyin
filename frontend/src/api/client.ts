@@ -61,22 +61,26 @@ export async function uploadVideo(file: File): Promise<VideoUploadResponse> {
   return response.json() as Promise<VideoUploadResponse>;
 }
 
-export async function createAnalysisTask(request: CreateAnalysisTaskRequest): Promise<CreateAnalysisTaskResponse> {
+export async function createAnalysisTask(
+  request: CreateAnalysisTaskRequest,
+  signal?: AbortSignal,
+): Promise<CreateAnalysisTaskResponse> {
   const response = await requestJson<CreateAnalysisTaskResponse>("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+    signal,
   });
   saveAnalysisId(response.analysis_id);
   return response;
 }
 
-export function getAnalysisTask(analysisId: string): Promise<AnalysisTaskStatusResponse> {
-  return requestJson<AnalysisTaskStatusResponse>(`/api/analyze/${encodeURIComponent(analysisId)}`);
+export function getAnalysisTask(analysisId: string, signal?: AbortSignal): Promise<AnalysisTaskStatusResponse> {
+  return requestJson<AnalysisTaskStatusResponse>(`/api/analyze/${encodeURIComponent(analysisId)}`, { signal });
 }
 
-export function getAnalysisResult(analysisId: string): Promise<AnalysisResultManifest> {
-  return requestJson<AnalysisResultManifest>(`/api/analyze/${encodeURIComponent(analysisId)}/result`);
+export function getAnalysisResult(analysisId: string, signal?: AbortSignal): Promise<AnalysisResultManifest> {
+  return requestJson<AnalysisResultManifest>(`/api/analyze/${encodeURIComponent(analysisId)}/result`, { signal });
 }
 
 export interface PollAnalysisTaskOptions {
@@ -92,15 +96,15 @@ function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
       reject(new DOMException("轮询已取消。", "AbortError"));
       return;
     }
-    const timer = window.setTimeout(resolve, milliseconds);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        window.clearTimeout(timer);
-        reject(new DOMException("轮询已取消。", "AbortError"));
-      },
-      { once: true },
-    );
+    const handleAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("轮询已取消。", "AbortError"));
+    };
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", handleAbort);
+      resolve();
+    }, milliseconds);
+    signal?.addEventListener("abort", handleAbort, { once: true });
   });
 }
 
@@ -113,7 +117,8 @@ export async function pollAnalysisTask(
   const startedAt = Date.now();
 
   while (true) {
-    const task = await getAnalysisTask(analysisId);
+    const task = await getAnalysisTask(analysisId, options.signal);
+    if (options.signal?.aborted) throw new DOMException("轮询已取消。", "AbortError");
     options.onUpdate?.(task);
     if (["succeeded", "failed", "cancelled"].includes(task.status)) return task;
     if (Date.now() - startedAt >= timeoutMs) throw new AnalysisApiError("任务状态轮询超时。", null);

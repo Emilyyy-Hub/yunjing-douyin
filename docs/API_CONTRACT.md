@@ -302,6 +302,16 @@ GET /api/analyze/{analysis_id}/result
 - 任务保存在 `backend/processed/tasks/{analysis_id}/task.json`；结果保存在同目录的 `result.json`；
 - JSON 使用同目录临时文件后原子替换，后端重启后仍可读取；遗留 `running` 任务恢复为 `failed/task_interrupted`。
 
+## 5.3 前端任务消费规则
+
+- 前端的 Mock、公开样例和用户真实模式分别发送 `mock`、`public_sample` 和 `user_video_real`；
+- 前端保存当前 `analysis_id`，刷新后只调用状态与结果查询接口，不重复创建任务；
+- `progress`、`stage`、`status`、警告和结构化错误均直接采用后端响应，不使用本地定时器伪造进度；
+- `succeeded`、`failed` 或 `cancelled` 后停止轮询，页面卸载时取消进行中的请求与轮询；
+- Camera Motion Viewer 只消费已校验的 `outputs.analysis_result`；Gaussian Viewer 只消费 `ready` artifact 与有效 manifest URL 一致的资源；
+- `partial` 只展示实际可用输出，`unavailable`、`invalid` 和 `result_not_ready` 不展示替代或伪造结果；
+- Public Sample 和 Real Executor 失败时不得自动回退 Mock。当前公开样例未配置、真实运行环境未启用，分别显示 `sample_unavailable` 和 `runtime_unavailable`。
+
 ## 6. 抽取视频帧
 
 ```http
