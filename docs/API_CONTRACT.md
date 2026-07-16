@@ -8,8 +8,9 @@
 - 时间单位统一为秒。
 - ROI 坐标统一为 0～1 比例坐标。
 - 路线坐标为教学用相对坐标，不是真实世界米制测量结果。
-- 第一版状态字段使用 `processing`、`completed`、`failed`。
-- 错误结构待确认；未确认前不得影响以下核心成功响应字段。
+- 持久化任务状态使用 `pending`、`running`、`succeeded`、`failed`、`cancelled`。
+- 前端已有 `processing/completed/failed` 类型只用于旧 Mock 展示模型，不代表持久化任务状态。
+- 任务 API 错误统一包含 `code`、`message`、`stage` 和 `retryable`。
 
 ## 2. 数据结构
 
@@ -175,93 +176,131 @@ POST /api/analyze
 
 ### 响应
 
+HTTP `202 Accepted`
+
 ```json
 {
-  "analysis_id": "analysis_001",
-  "status": "processing"
+  "analysis_id": "analysis_0123456789abcdef01234567",
+  "status": "pending"
 }
 ```
 
 字段说明：
 
 - `analysis_id`：查询分析结果使用；
-- `status`：初始为 `processing`。
+- `status`：持久化任务初始状态为 `pending`。
 
-## 5. 查询分析结果
+可选请求字段：
+
+- `data_mode`：`mock / public_sample / offline_real_sample / user_video_real`，默认 `mock`；
+- `requested_outputs`：输出名称数组，默认 `["analysis_result"]`。
+
+请求必须且只能绑定一个 `video_id` 或 `scene_id`。`public_sample` 必须使用 `scene_id`，其他模式必须使用 `video_id`。
+
+## 5. 查询分析任务状态
 
 ```http
 GET /api/analyze/{analysis_id}
 ```
 
-### 处理中响应
-
 ```json
 {
-  "status": "processing",
-  "progress": 65,
-  "stage": "正在分析背景运动"
+  "analysis_id": "analysis_0123456789abcdef01234567",
+  "status": "running",
+  "stage": "analyzing_camera",
+  "progress": 40,
+  "data_mode": "mock",
+  "result_status": "unavailable",
+  "warnings": [],
+  "error": null,
+  "updated_at": "2026-07-16T12:00:00Z"
 }
 ```
 
-字段说明：
+`status` 只表示任务总体状态；`result_status` 独立使用 `unavailable / partial / ready / invalid`。`progress` 范围为 0～100，且不得倒退。终态任务不能回到 `running`。
 
-- `status`：当前为 `processing`；
-- `progress`：进度百分比，范围 0～100；
-- `stage`：当前处理阶段文案。
+支持阶段：
 
-### 完成响应
+- `created`
+- `queued`
+- `extracting_frames`
+- `analyzing_camera`
+- `validating_scene_package`
+- `converting_coordinates`
+- `preparing_3dgs_input`
+- `preparing_result`
+- `completed`
+
+任务不存在返回 HTTP 404，错误码为 `task_not_found`。
+
+## 5.1 查询统一结果 manifest
+
+```http
+GET /api/analyze/{analysis_id}/result
+```
+
+任务成功且结果可用时返回：
 
 ```json
 {
-  "status": "completed",
-  "result": {
-    "shot_type": "横移跟拍",
-    "confidence": 0.82,
-    "subject_path": [
-      {
-        "t": 0,
-        "x": 0,
-        "y": 0,
-        "z": 0
-      },
-      {
-        "t": 4,
-        "x": 4,
-        "y": 0,
-        "z": 0
-      }
-    ],
-    "camera_path": [
-      {
-        "t": 0,
-        "x": 0,
-        "y": 1.5,
-        "z": 3
-      },
-      {
-        "t": 4,
-        "x": 4,
-        "y": 1.5,
-        "z": 3
-      }
-    ],
-    "tips": [
-      "与主体保持相对固定距离",
-      "使用小碎步横向移动",
-      "让主体保持在画面中心偏右"
-    ],
-    "safety_warning": "不要在机动车道或楼梯边缘倒退拍摄"
+  "schema_version": "1.0",
+  "analysis_id": "analysis_0123456789abcdef01234567",
+  "result_status": "ready",
+  "data_mode": "mock",
+  "requested_outputs": ["analysis_result"],
+  "outputs": {
+    "analysis_result": {
+      "shot_type": "横移跟拍",
+      "confidence": 0.82,
+      "subject_path": [],
+      "camera_path": []
+    }
+  },
+  "artifacts": [],
+  "provenance": {
+    "source": "built_in_mock_analysis",
+    "data_mode": "mock",
+    "is_real_inference": false,
+    "is_real_training": false,
+    "is_user_video": false,
+    "is_current_upload_result": false
+  },
+  "warnings": [],
+  "generated_at": "2026-07-16T12:00:01Z"
+}
+```
+
+约束：
+
+- 未完成、失败或结果文件缺失时返回 HTTP 409，错误码为 `result_not_ready`；
+- 任务不存在返回 HTTP 404；
+- manifest 和 Artifact 只允许安全 `/processed/...` 相对 URL；
+- 不返回服务器绝对路径、内部堆栈或大型相机矩阵；
+- `succeeded` 可以对应 `partial`，不代表所有请求输出都存在；
+- `failed` 和 `cancelled` 任务不得返回 `ready`。
+
+统一错误示例：
+
+```json
+{
+  "detail": {
+    "code": "result_not_ready",
+    "message": "分析结果尚未准备好。",
+    "stage": "queued",
+    "retryable": true
   }
 }
 ```
 
-### 失败响应
+错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted` 和 `internal_error`。
 
-失败响应结构待确认。最低要求：
+## 5.2 Executor 与持久化边界
 
-- 必须包含 `status: "failed"`；
-- 必须包含可展示给用户的错误提示；
-- 必须允许前端回退到 Mock 演示或引导用户重新分析。
+- Mock Executor 只生成明确标记为 `mock` 的教学结果，所有真实推理/训练标识均为 `false`；
+- Public Sample Executor 在没有合法配置时以 `sample_unavailable` 失败，不生成虚假 URL；
+- Real Executor 当前以 `runtime_unavailable` 失败，不执行 GPU 工作，也不回退 Mock；
+- 任务保存在 `backend/processed/tasks/{analysis_id}/task.json`；结果保存在同目录的 `result.json`；
+- JSON 使用同目录临时文件后原子替换，后端重启后仍可读取；遗留 `running` 任务恢复为 `failed/task_interrupted`。
 
 ## 6. 抽取视频帧
 

@@ -1,0 +1,75 @@
+from fastapi import APIRouter, BackgroundTasks, HTTPException, status
+
+from app.analysis_tasks.repository import ResultResourceMissingError, TaskNotFoundError, TaskPathError
+from app.analysis_tasks.schemas import (
+    AnalysisResultManifest,
+    AnalysisTaskError,
+    AnalysisTaskStatusResponse,
+    CreateAnalysisTaskRequest,
+    CreateAnalysisTaskResponse,
+    TaskErrorCode,
+    TaskStage,
+)
+from app.analysis_tasks.service import build_default_task_service
+
+
+router = APIRouter(prefix="/api/analyze", tags=["analysis"])
+task_service = build_default_task_service()
+
+
+def _http_error(status_code: int, error: AnalysisTaskError) -> HTTPException:
+    return HTTPException(status_code=status_code, detail=error.model_dump(mode="json"))
+
+
+def _not_found() -> HTTPException:
+    return _http_error(
+        status.HTTP_404_NOT_FOUND,
+        AnalysisTaskError(
+            code=TaskErrorCode.TASK_NOT_FOUND,
+            message="分析任务不存在。",
+            stage=TaskStage.CREATED,
+            retryable=False,
+        ),
+    )
+
+
+@router.post("", response_model=CreateAnalysisTaskResponse, status_code=status.HTTP_202_ACCEPTED)
+def create_analysis_task(
+    request: CreateAnalysisTaskRequest,
+    background_tasks: BackgroundTasks,
+) -> CreateAnalysisTaskResponse:
+    record = task_service.create(request)
+    background_tasks.add_task(task_service.execute, record.analysis_id)
+    return CreateAnalysisTaskResponse(analysis_id=record.analysis_id, status=record.status)
+
+
+@router.get("/{analysis_id}", response_model=AnalysisTaskStatusResponse)
+def get_analysis_task(analysis_id: str) -> AnalysisTaskStatusResponse:
+    try:
+        record = task_service.get(analysis_id)
+    except (TaskNotFoundError, TaskPathError) as exc:
+        raise _not_found() from exc
+    return AnalysisTaskStatusResponse.from_record(record)
+
+
+@router.get("/{analysis_id}/result", response_model=AnalysisResultManifest)
+def get_analysis_result(analysis_id: str) -> AnalysisResultManifest:
+    try:
+        return task_service.get_result(analysis_id)
+    except (TaskNotFoundError, TaskPathError) as exc:
+        raise _not_found() from exc
+    except ResultResourceMissingError as exc:
+        try:
+            task = task_service.get(analysis_id)
+            stage = task.stage
+        except (TaskNotFoundError, TaskPathError):
+            raise _not_found() from exc
+        raise _http_error(
+            status.HTTP_409_CONFLICT,
+            AnalysisTaskError(
+                code=TaskErrorCode.RESULT_NOT_READY,
+                message="分析结果尚未准备好。",
+                stage=stage,
+                retryable=True,
+            ),
+        ) from exc

@@ -81,3 +81,7 @@
 边界不代表本机已经完成真实 VGGT 推理或用户视频 3DGS 训练。契约说明见
 [`docs/SCENE_PACKAGE_CONTRACT.md`](docs/SCENE_PACKAGE_CONTRACT.md)。
 
+后端还提供基于原子 JSON 文件的最小分析任务状态与结果接口。当前只有
+Mock Executor 能完成任务；公开样例未配置，真实 Executor 未启用，二者均会
+返回明确失败状态且不会静默回退 Mock。接口见 [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)。
+
