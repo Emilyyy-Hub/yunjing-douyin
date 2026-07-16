@@ -167,4 +167,4 @@ RC1 只实现映射规范和验证边界，不导出真实 COLMAP 文件，不�
 
 当前没有运行真实 VGGT、3DGS 或 COLMAP；没有生产 `camera-analysis.json`、生产 COLMAP、用户 Gaussian 模型；公开 Gaussian 样例仍未配置，真实 WebGL 画面仍未验收。
 
-后续 OpenCV → Three.js 坐标转换阶段只能读取 `schema_valid` 的 canonical camera 数据，输入必须明确包含权威 `world_to_camera_4x4`、派生逆矩阵、OpenCV 相机轴、列向量和 row-major 约定、相对/未知尺度及数值容差。该阶段必须输出一个独立的可视化 Adapter，不得反向改写 Canonical Scene Package，也不得把教学 Mock 路线当作真实相机数据。
+OpenCV → Three.js 坐标转换已作为独立可视化 Adapter 实现。它只读取 `schema_valid` 且 convention verified 的 canonical camera 数据，以 `B=diag(1,-1,-1,1)` 和 `B * inverse(world_to_camera) * B` 转换到现有 Viewer 的 `+Y` 向上、相机朝 `-Z` 的显示世界；坐标转换与可选归一化分离，且不反向改写 Canonical Scene Package。完整边界见 [OPENCV_THREEJS_ADAPTER.md](OPENCV_THREEJS_ADAPTER.md)。

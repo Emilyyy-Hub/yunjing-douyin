@@ -63,6 +63,8 @@
 - [docs/TASKS.md](docs/TASKS.md)：按依赖和优先级排列的开发任务。
 - [docs/3DGS_SCAFFOLD.md](docs/3DGS_SCAFFOLD.md)：3DGS 工程接口、真实输入验证和 manifest 边界。
 - [docs/3DGS_VIEWER.md](docs/3DGS_VIEWER.md)：Gaussian Viewer 接入、公开样例真实性边界和验证状态。
+- [docs/SCENE_PACKAGE_CONTRACT.md](docs/SCENE_PACKAGE_CONTRACT.md)：VGGT → Canonical Scene Package → 3DGS Adapter RC1 数据契约。
+- [docs/OPENCV_THREEJS_ADAPTER.md](docs/OPENCV_THREEJS_ADAPTER.md)：Canonical OpenCV 相机到 Three.js 显示世界的坐标与轨迹转换。
 - [AGENTS.md](AGENTS.md)：Codex 后续开发规则、边界和禁止事项。
 
 ## 当前阶段
