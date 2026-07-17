@@ -28,10 +28,14 @@ Object.assign(globalThis, {
 const referenceId = "analysis_0123456789abcdef01234567";
 const practiceId = "analysis_abcdefabcdefabcdefabcdef";
 saveAnalysisId(referenceId);
-globalThis.fetch = async () => new Response(JSON.stringify({ analysis_id: practiceId, status: "pending" }), {
-  status: 202,
-  headers: { "Content-Type": "application/json" },
-});
+let createdBody: Record<string, unknown> | null = null;
+globalThis.fetch = async (_input, init) => {
+  createdBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  return new Response(JSON.stringify({ analysis_id: practiceId, status: "pending" }), {
+    status: 202,
+    headers: { "Content-Type": "application/json" },
+  });
+};
 
 async function main() {
   await createPracticeScoringTask({
@@ -40,12 +44,14 @@ async function main() {
     practice_video_id: "video_abcdefabcdef",
     start_time: 0,
     end_time: 4,
-    roi: { x: 0.1, y: 0.2, width: 0.3, height: 0.5 },
     data_mode: "user_video_real",
     requested_outputs: ["practice_scoring"],
   });
   assert.equal(getSavedAnalysisId(), referenceId, "practice creation must preserve the reference analysis id");
   assert.equal(getSavedPracticeAnalysisId(), practiceId, "practice task must use a separate refresh key");
+  assert.equal(createdBody?.reference_analysis_id, referenceId);
+  assert.equal(createdBody?.practice_video_id, "video_abcdefabcdef");
+  assert.equal("roi" in (createdBody ?? {}), false, "practice ROI must be submitted only after real preprocessing");
 
   const ready: PracticeScoreReady = {
     status: "ready",

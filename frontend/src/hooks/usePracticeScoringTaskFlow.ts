@@ -6,12 +6,14 @@ import {
   getAnalysisResult,
   getSavedPracticeAnalysisId,
   pollAnalysisTask,
+  submitSubjectRoi,
 } from "../api/client";
 import type {
   AnalysisResultManifest,
   AnalysisTaskError,
   AnalysisTaskStatusResponse,
   CreateAnalysisTaskRequest,
+  SubmitSubjectRoiRequest,
 } from "../types/analysis";
 
 interface PracticeFlowState {
@@ -62,7 +64,7 @@ export function usePracticeScoringTaskFlow(referenceAnalysisId: string) {
         onUpdate: (update) => setState((current) => ({ ...current, task: update, restored, polling: true })),
       });
       if (controller.signal.aborted) return;
-      if (task.status === "succeeded") {
+      if (task.status === "succeeded" || task.status === "awaiting_input") {
         const result = await getAnalysisResult(analysisId, controller.signal);
         const resultReference = result.outputs.reference_analysis_id;
         if (resultReference !== referenceAnalysisId) {
@@ -108,6 +110,23 @@ export function usePracticeScoringTaskFlow(referenceAnalysisId: string) {
     setState(INITIAL_STATE);
   }, [stop]);
 
+  const submitRoi = React.useCallback(async (analysisId: string, request: SubmitSubjectRoiRequest) => {
+    stop();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setState((current) => ({ ...current, requestError: null, message: "", polling: true }));
+    try {
+      const task = await submitSubjectRoi(analysisId, request, controller.signal);
+      if (controller.signal.aborted) return;
+      setState((current) => ({ ...current, task, result: null, polling: true }));
+      await query(analysisId, false);
+    } catch (error) {
+      if (!isAbort(error)) setState((current) => ({ ...current, ...errorState(error), polling: false }));
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null;
+    }
+  }, [query, stop]);
+
   React.useEffect(() => () => stop(), [stop]);
-  return { ...state, start, resume, retry: () => state.task && query(state.task.analysis_id, state.restored), reset, stop };
+  return { ...state, start, resume, submitRoi, retry: () => state.task && query(state.task.analysis_id, state.restored), reset, stop };
 }

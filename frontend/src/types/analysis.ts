@@ -301,6 +301,7 @@ export interface PracticeIssueSegment {
   issue_type: string;
   severity: "low" | "medium" | "high";
   explanation: string;
+  evidence?: Record<string, unknown>;
   correction: string;
 }
 
@@ -315,12 +316,14 @@ export interface PracticeScoreReady {
   rhythm_score: number;
   overall_score: number;
   metric_weights: Record<string, number>;
+  scoring_evidence?: Record<string, unknown>;
   issue_segments: PracticeIssueSegment[];
   strengths: string[];
   weaknesses: string[];
   improvement_actions: string[];
   warnings: string[];
   provenance: Record<string, unknown>;
+  errors?: Array<Record<string, unknown>>;
 }
 
 export interface PracticeScoreUnavailable {
@@ -332,13 +335,20 @@ export interface PracticeScoreUnavailable {
   reference_analysis_id: string;
   practice_video_id: string;
   overall_score: null;
+  stability_score?: null;
+  subject_centering_score?: null;
+  subject_scale_score?: null;
+  movement_direction_score?: null;
+  rhythm_score?: null;
   metric_weights: Record<string, number>;
+  scoring_evidence?: Record<string, unknown>;
   issue_segments: [];
   strengths: [];
   weaknesses: [];
   improvement_actions: [];
   warnings: string[];
   provenance: Record<string, unknown>;
+  errors?: Array<Record<string, unknown>>;
 }
 
 export type PracticeScoring = PracticeScoreReady | PracticeScoreUnavailable;

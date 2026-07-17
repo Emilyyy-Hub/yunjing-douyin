@@ -136,7 +136,7 @@ class PracticeScoringTests(unittest.TestCase):
         self.assertIn("background_motion_trajectory", result["missing_signals"])
         self.assertNotIn("stability_score", result)
 
-    def test_practice_request_requires_reference_video_roi_and_output(self) -> None:
+    def test_practice_request_allows_roi_after_real_preprocessing(self) -> None:
         valid = {
             "task_type": "practice_scoring",
             "reference_analysis_id": "analysis_0123456789abcdef01234567",
@@ -149,7 +149,10 @@ class PracticeScoringTests(unittest.TestCase):
         }
         request = CreateAnalysisTaskRequest.model_validate(valid)
         self.assertEqual(request.task_type, TaskType.PRACTICE_SCORING)
-        for field in ("reference_analysis_id", "practice_video_id", "roi"):
+        without_roi = dict(valid)
+        without_roi.pop("roi")
+        self.assertIsNone(CreateAnalysisTaskRequest.model_validate(without_roi).roi)
+        for field in ("reference_analysis_id", "practice_video_id"):
             invalid = dict(valid)
             invalid.pop(field)
             with self.subTest(field=field), self.assertRaises(ValidationError):

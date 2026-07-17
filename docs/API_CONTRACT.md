@@ -231,11 +231,21 @@ POST /api/analyze/{analysis_id}/roi
   "practice_video_id": "video_0123456789ab",
   "start_time": 0,
   "end_time": 4,
-  "roi": {"x": 0.2, "y": 0.1, "width": 0.3, "height": 0.6},
   "data_mode": "user_video_real",
   "requested_outputs": ["practice_scoring"]
 }
 ```
+
+Real CPU practice scoring is a two-step task. The create request intentionally
+omits `roi`. After FFmpeg preprocessing, the same `practice_analysis_id` stops
+at `awaiting_input / awaiting_roi` and exposes `outputs.video_preprocessing.first_frame`.
+The client then submits the practice ROI through
+`POST /api/analyze/{practice_analysis_id}/roi`, using `practice_video_id` as the
+request `video_id`. Tracking, CPU motion analysis, reference comparison, and
+scoring continue under that same persisted task id. The product UI uses this
+two-step flow. The older create-time `roi` shape is retained only for the
+existing explicit Mock-reference compatibility path and is not the real CPU
+reference-scoring contract.
 
 `roi` 是练习视频首帧由用户初始化的人物 ROI。任务记录必须持久化 `reference_analysis_id`、`practice_video_id`、片段和 ROI；评分仍通过第 5、5.1 节的原状态与结果接口查询。
 

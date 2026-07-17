@@ -35,6 +35,7 @@ from app.analysis_tasks.schemas import (
 )
 from app.gaussian.schemas import GaussianDataMode
 from app.practice.coaching import build_real_cpu_motion_coaching
+from app.practice.scoring import score_real_cpu_practice
 from app.vision.motion_analysis import analyze_cpu_motion
 from app.vision.subject_tracking import MIN_ROI_SIDE_PIXELS, SubjectTrackingRuntimeError, TrackerUnavailableError, track_subject_frames
 
@@ -132,11 +133,20 @@ class AnalysisTaskService:
                 progress=progress,
             )
 
-        executor = self.practice_executor if task.task_type == TaskType.PRACTICE_SCORING else self.executors[task.data_mode]
+        executor = (
+            self.practice_executor
+            if task.task_type == TaskType.PRACTICE_SCORING and task.roi is not None
+            else self.executors[task.data_mode]
+        )
         try:
             result = executor.execute(task, report_progress)
+            if task.task_type == TaskType.PRACTICE_SCORING and task.roi is None:
+                result.outputs.update({
+                    "reference_analysis_id": task.reference_analysis_id,
+                    "practice_video_id": task.practice_video_id,
+                })
             manifest_url = self.repository.save_result(result)
-            if task.task_type == TaskType.MOTION_ANALYSIS and task.data_mode == GaussianDataMode.USER_VIDEO_REAL:
+            if task.data_mode == GaussianDataMode.USER_VIDEO_REAL and task.roi is None:
                 return self.repository.transition(
                     analysis_id,
                     status=TaskStatus.AWAITING_INPUT,
@@ -193,8 +203,8 @@ class AnalysisTaskService:
         task = self.repository.get(analysis_id)
         if task.status != TaskStatus.AWAITING_INPUT or task.stage != TaskStage.AWAITING_ROI:
             raise RoiSubmissionConflictError("任务未在等待 ROI，或跟踪已经启动。")
-        if task.task_type != TaskType.MOTION_ANALYSIS or task.data_mode != GaussianDataMode.USER_VIDEO_REAL:
-            raise RoiSubmissionValidationError("只有用户 CPU 分析任务可以提交主体 ROI。")
+        if task.task_type not in (TaskType.MOTION_ANALYSIS, TaskType.PRACTICE_SCORING) or task.data_mode != GaussianDataMode.USER_VIDEO_REAL:
+            raise RoiSubmissionValidationError("只有用户 CPU 分析或练习评分任务可以提交主体 ROI。")
         if task.video_id != request.video_id:
             raise RoiSubmissionValidationError("ROI 的 video_id 与分析任务不匹配。")
         if request.frame_index != 0:
@@ -379,6 +389,57 @@ class AnalysisTaskService:
                     progress=99,
                     warnings=combined_warnings,
                 )
+            if task.task_type == TaskType.PRACTICE_SCORING:
+                task = self.repository.transition(
+                    analysis_id,
+                    status=TaskStatus.RUNNING,
+                    stage=TaskStage.PREPARING_RESULT,
+                    progress=99,
+                    warnings=updated.warnings,
+                )
+                try:
+                    reference_task = self.repository.get(task.reference_analysis_id or "")
+                    reference = (
+                        self.repository.get_result(task.reference_analysis_id or "")
+                        if reference_task.status == TaskStatus.SUCCEEDED
+                        else None
+                    )
+                except (TaskNotFoundError, ResultResourceMissingError, ValueError, OSError):
+                    reference = None
+                scoring = score_real_cpu_practice(
+                    task.reference_analysis_id or "",
+                    task.practice_video_id or "",
+                    reference,
+                    updated,
+                )
+                updated.outputs.update({
+                    "practice_scoring": scoring,
+                    "reference_analysis_id": task.reference_analysis_id,
+                    "practice_video_id": task.practice_video_id,
+                })
+                updated.provenance = TaskProvenance(
+                    source="cpu_opencv_rule_based_practice_scoring",
+                    data_mode=GaussianDataMode.USER_VIDEO_REAL,
+                    is_real_inference=False,
+                    is_real_training=False,
+                    is_user_video=True,
+                    is_current_upload_result=True,
+                )
+                updated.result_status = ResultStatus.READY if scoring["status"] == "ready" else ResultStatus.PARTIAL
+                updated.warnings = list(dict.fromkeys([*updated.warnings, *scoring.get("warnings", [])]))
+                updated.errors = [*updated.errors, *scoring.get("errors", [])]
+                updated.generated_at = utc_now()
+                self.repository.save_result(updated)
+                return self.repository.transition(
+                    analysis_id,
+                    status=TaskStatus.SUCCEEDED,
+                    stage=TaskStage.COMPLETED,
+                    progress=100,
+                    result_status=updated.result_status,
+                    result_manifest=f"/processed/tasks/{analysis_id}/result.json",
+                    warnings=updated.warnings,
+                )
+
             coaching = build_real_cpu_motion_coaching(
                 analysis_id,
                 task.video_id,

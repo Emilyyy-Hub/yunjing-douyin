@@ -164,8 +164,6 @@ class CreateAnalysisTaskRequest(BaseModel):
                 raise ValueError("practice scoring must request practice_scoring output")
             if self.requested_outputs != ["practice_scoring"]:
                 raise ValueError("practice scoring only supports the practice_scoring output")
-            if self.roi is None:
-                raise ValueError("practice scoring requires an initialized practice ROI")
         elif self.reference_analysis_id or self.practice_video_id:
             raise ValueError("motion analysis cannot bind practice scoring fields")
 
@@ -229,7 +227,7 @@ class AnalysisTaskRecord(BaseModel):
         if bool(self.video_id) == bool(self.scene_id):
             raise ValueError("task must bind exactly one video_id or scene_id")
         if self.task_type == TaskType.PRACTICE_SCORING:
-            if self.video_id != self.practice_video_id or not self.reference_analysis_id or self.roi is None:
+            if self.video_id != self.practice_video_id or not self.reference_analysis_id:
                 raise ValueError("practice task bindings are incomplete")
         if self.result_manifest and (
             not self.result_manifest.startswith("/processed/tasks/")
