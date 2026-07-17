@@ -9,7 +9,6 @@ from app.services.frame_extractor import (
     VideoProbeError,
     extract_frames,
 )
-from app.services.video_metadata import VideoMetadataError, read_mp4_duration
 from app.services.video_preview import (
     BrowserPreviewError,
     BrowserPreviewUnavailableError,
@@ -24,13 +23,9 @@ router = APIRouter(prefix="/api", tags=["videos"])
 async def upload_video(file: UploadFile = File(...)) -> VideoUploadResponse:
     try:
         video_id, saved_path = await save_uploaded_video(file)
-        duration = read_mp4_duration(saved_path)
-        preview_path = prepare_browser_preview(saved_path)
+        preview = prepare_browser_preview(saved_path)
     except VideoStorageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except VideoMetadataError as exc:
-        saved_path.unlink(missing_ok=True) if "saved_path" in locals() else None
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except BrowserPreviewUnavailableError as exc:
         saved_path.unlink(missing_ok=True) if "saved_path" in locals() else None
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -40,8 +35,8 @@ async def upload_video(file: UploadFile = File(...)) -> VideoUploadResponse:
 
     return VideoUploadResponse(
         video_id=video_id,
-        duration=duration,
-        preview_url=f"/uploads/{preview_path.name}",
+        duration=round(preview.source.duration, 3),
+        preview_url=f"/uploads/{preview.path.name}",
     )
 
 
