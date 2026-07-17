@@ -53,10 +53,40 @@ export function extractGaussianResult(manifest: AnalysisResultManifest): PublicG
 }
 
 export function extractMotionCoaching(manifest: AnalysisResultManifest): MotionCoaching | null {
-  const value = manifest.outputs.coaching as Partial<MotionCoaching> | undefined;
-  if (!value || typeof value.motion_type !== "string" || !Array.isArray(value.shooting_steps)) return null;
-  if (!Array.isArray(value.subject_route) || !Array.isArray(value.camera_route) || !value.composition_target) return null;
-  return value as MotionCoaching;
+  const value = manifest.outputs.coaching;
+  if (!value || typeof value !== "object") return null;
+  const result = value as Record<string, unknown>;
+  const provenance = result.provenance as Record<string, unknown> | undefined;
+  if (!provenance) return null;
+  if (manifest.data_mode === "user_video_real") {
+    if (
+      provenance.source !== "user_video"
+      || provenance.is_mock !== false
+      || provenance.coaching_method !== "deterministic_rule_based_coaching"
+    ) return null;
+  } else if (manifest.data_mode === "mock" && provenance.is_mock !== true) return null;
+  if (result.status === "coaching_unavailable") {
+    if (
+      typeof result.reason_code !== "string"
+      || !Array.isArray(result.missing_signals)
+      || typeof result.explanation !== "string"
+      || typeof result.suggested_action !== "string"
+      || !isPath(result.subject_route)
+      || !isPath(result.camera_route)
+    ) return null;
+    return result as unknown as MotionCoaching;
+  }
+  if (
+    result.status !== "ready"
+    || typeof result.motion_type !== "string"
+    || !Array.isArray(result.shooting_steps)
+    || !result.shooting_steps.every((step) => typeof step === "string")
+    || !isPath(result.subject_route)
+    || !isPath(result.camera_route)
+    || !result.composition_target
+    || !result.evidence
+  ) return null;
+  return result as unknown as MotionCoaching;
 }
 
 export function extractPracticeScoring(manifest: AnalysisResultManifest): PracticeScoring | null {

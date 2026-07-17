@@ -76,7 +76,7 @@ export function buildAnalysisTaskRequest(input: TaskRequestInput): CreateAnalysi
       start_time: input.startTime,
       end_time: input.endTime,
       data_mode: input.mode,
-      requested_outputs: ["video_preprocessing", "motion_analysis", "subject_path", "camera_path"],
+      requested_outputs: ["video_preprocessing", "motion_analysis", "subject_path", "camera_path", "coaching"],
     };
   }
   if (!input.roi) throw new Error("请在视频画面上拖拽框选人物或主体。");

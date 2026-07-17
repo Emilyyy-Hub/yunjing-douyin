@@ -65,12 +65,15 @@ class PracticeScoringTests(unittest.TestCase):
             result = service.get_result(task.analysis_id)
             motion = result.outputs["analysis_result"]
             teaching = result.outputs["coaching"]
+            self.assertEqual(teaching["status"], "ready")
             self.assertEqual(teaching["motion_type"], motion["shot_type"])
             self.assertEqual(teaching["subject_route"], motion["subject_path"])
             self.assertEqual(teaching["camera_route"], motion["camera_path"])
             self.assertAlmostEqual(teaching["composition_target"]["center_x"], 0.25)
             self.assertAlmostEqual(teaching["composition_target"]["center_y"], 0.45)
             self.assertTrue(teaching["provenance"]["is_mock"])
+            self.assertEqual(teaching["provenance"]["source"], "built_in_mock_analysis")
+            self.assertEqual(teaching["provenance"]["coaching_method"], "deterministic_rule_based_coaching")
             self.assertTrue(all(step for step in teaching["shooting_steps"]))
 
     def test_cpu_opencv_tracker_uses_practice_frames_and_produces_timed_roi_track(self) -> None:

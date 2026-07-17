@@ -26,7 +26,7 @@ assert.deepEqual(buildAnalysisTaskRequest({ ...commonInput, mode: "user_video_re
   start_time: commonInput.startTime,
   end_time: commonInput.endTime,
   data_mode: "user_video_real",
-  requested_outputs: ["video_preprocessing", "motion_analysis", "subject_path", "camera_path"],
+  requested_outputs: ["video_preprocessing", "motion_analysis", "subject_path", "camera_path", "coaching"],
 });
 assert.deepEqual(
   buildAnalysisTaskRequest({ ...commonInput, mode: "public_sample", sceneId: " approved-scene " }),

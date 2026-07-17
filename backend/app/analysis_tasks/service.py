@@ -34,8 +34,9 @@ from app.analysis_tasks.schemas import (
     SubmitSubjectRoiRequest,
 )
 from app.gaussian.schemas import GaussianDataMode
-from app.vision.subject_tracking import MIN_ROI_SIDE_PIXELS, SubjectTrackingRuntimeError, TrackerUnavailableError, track_subject_frames
+from app.practice.coaching import build_real_cpu_motion_coaching
 from app.vision.motion_analysis import analyze_cpu_motion
+from app.vision.subject_tracking import MIN_ROI_SIDE_PIXELS, SubjectTrackingRuntimeError, TrackerUnavailableError, track_subject_frames
 
 
 class RoiSubmissionConflictError(RuntimeError):
@@ -378,6 +379,21 @@ class AnalysisTaskService:
                     progress=99,
                     warnings=combined_warnings,
                 )
+            coaching = build_real_cpu_motion_coaching(
+                analysis_id,
+                task.video_id,
+                task.data_mode.value,
+                updated.outputs,
+                updated.warnings,
+            )
+            updated.outputs["coaching"] = coaching
+            updated.result_status = (
+                ResultStatus.READY
+                if motion.status == "ready" and coaching["status"] == "ready"
+                else ResultStatus.PARTIAL
+            )
+            updated.generated_at = utc_now()
+            self.repository.save_result(updated)
             return self.repository.transition(
                 analysis_id,
                 status=TaskStatus.SUCCEEDED,

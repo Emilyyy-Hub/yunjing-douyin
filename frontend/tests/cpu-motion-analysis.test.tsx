@@ -16,7 +16,7 @@ const manifest: AnalysisResultManifest = {
   analysis_id: "analysis_0123456789abcdef01234567",
   result_status: "ready",
   data_mode: "user_video_real",
-  requested_outputs: ["video_preprocessing"],
+  requested_outputs: ["video_preprocessing", "motion_analysis", "subject_path", "camera_path", "coaching"],
   outputs: {
     video_preprocessing: {
       video_id: "video_0123456789ab",
@@ -47,6 +47,31 @@ const manifest: AnalysisResultManifest = {
       camera_path_is_estimated_2d: true,
       is_mock: false,
     },
+    coaching: {
+      status: "ready",
+      motion_type: "push_in",
+      confidence: 0.73,
+      subject_route: path,
+      camera_route: path.map((point) => ({ ...point, x: -point.x })),
+      composition_target: { center_x: 0.51, center_y: 0.5, tolerance_x: 0.08, tolerance_y: 0.08, description: "目标构图" },
+      subject_scale_change: 0.18,
+      movement_direction: "toward_subject",
+      speed_and_rhythm: { duration_seconds: 0.5, mean_subject_speed: 0.04, peak_subject_speed: 0.06, mean_absolute_acceleration: 0.02, summary: "全片 0.5 秒，按真实速度推进。" },
+      shooting_steps: ["以真实构图开始。", "按主体尺度增幅向前推进。"],
+      common_mistakes: ["主体中心偏离真实目标"],
+      equipment_tips: ["使用 1 倍主摄"],
+      safety_notes: ["先检查前方路线"],
+      evidence: {
+        subject_center_displacement: { dx: 0.02, dy: 0.0 },
+        subject_scale: { area_ratio: 1.1972 },
+        background_motion: { horizontal_translation: 0.02, vertical_translation: 0.001, log_scale_change: 0.05 },
+        speed_and_acceleration: { mean_subject_speed: 0.04, mean_absolute_acceleration: 0.02 },
+        residual_jitter: 0.001,
+        classification: { rule_confidence: 0.73 },
+      },
+      provenance: { source: "user_video", is_mock: false, coaching_method: "deterministic_rule_based_coaching" },
+      warnings: ["二维规则教学。"],
+    },
   },
   artifacts: [],
   provenance: {
@@ -75,7 +100,12 @@ assert.match(markup, /二维人物轨迹/);
 assert.match(markup, /二维模拟摄影机路线/);
 assert.match(markup, /不是三维摄影机位姿恢复/);
 assert.match(markup, /scene-canvas/);
-assert.doesNotMatch(markup, /目标运镜教学|练习视频评分|Gaussian Splat Viewer/);
+assert.match(markup, /CPU 规则教学/);
+assert.match(markup, /数据驱动规则教学/);
+assert.match(markup, /教学依据 evidence/);
+assert.match(markup, /0\.0200/);
+assert.match(markup, /按主体尺度增幅向前推进/);
+assert.doesNotMatch(markup, /练习视频评分|Gaussian Splat Viewer|Mock 参考/);
 
 const unavailable = {
   ...manifest,
@@ -90,11 +120,27 @@ const unavailable = {
     },
     subject_path: [],
     camera_path: [],
+    coaching: {
+      status: "coaching_unavailable",
+      reason_code: "ambiguous_motion_signals",
+      missing_signals: ["minimum_rule_confidence"],
+      explanation: "真实信号不足。",
+      suggested_action: "重新选择片段并框选主体。",
+      motion_type: "unavailable",
+      confidence: 0.24,
+      subject_route: [],
+      camera_route: [],
+      provenance: { source: "user_video", is_mock: false, coaching_method: "deterministic_rule_based_coaching" },
+      warnings: ["二维规则教学。"],
+    },
   },
 };
 const unavailableMarkup = renderToStaticMarkup(<TaskResultView manifest={unavailable} onReset={() => undefined} />);
 assert.match(unavailableMarkup, /ambiguous_motion_signals/);
 assert.match(unavailableMarkup, /未伪造路线展示/);
+assert.match(unavailableMarkup, /教学不可用/);
+assert.match(unavailableMarkup, /重新选择片段并框选主体/);
+assert.doesNotMatch(unavailableMarkup, /Mock 参考/);
 assert.doesNotMatch(unavailableMarkup, /scene-canvas/);
 
 console.log("CPU motion analysis frontend tests passed.");

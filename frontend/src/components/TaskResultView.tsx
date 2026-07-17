@@ -51,7 +51,12 @@ export function TaskResultView({ manifest, roiError = "", onSubmitRoi = async ()
       </div>
 
       {cpuMotion ? (
-        <CpuMotionAnalysisResult result={cpuMotion} onReset={onReset} />
+        <>
+          <CpuMotionAnalysisResult result={cpuMotion} onReset={onReset} />
+          {coaching ? <MotionCoachingCard coaching={coaching} /> : (
+            <div className="panel viewer-unavailable"><div className="section-title">CPU 规则教学</div><p>当前真实结果没有通过验证的 coaching 输出，且未回退 Mock。</p></div>
+          )}
+        </>
       ) : preprocessing ? (
         <VideoPreprocessingResult result={preprocessing} analysisId={manifest.analysis_id} tracking={tracking} submitError={roiError} onSubmitRoi={onSubmitRoi} onReset={onReset} />
       ) : motionResult ? (

@@ -248,8 +248,9 @@ export interface CpuMotionAnalysis {
   warnings: string[];
 }
 
-export interface MotionCoaching {
-  motion_type: ShotType;
+export interface MotionCoachingReady {
+  status: "ready";
+  motion_type: ShotType | Exclude<CpuMotionType, "unavailable">;
   confidence: number;
   subject_route: PathPoint[];
   camera_route: PathPoint[];
@@ -260,16 +261,39 @@ export interface MotionCoaching {
     tolerance_y: number;
     description: string;
   };
-  subject_scale_change: "increase" | "decrease" | "stable";
+  subject_scale_change: "increase" | "decrease" | "stable" | number;
   movement_direction: string;
-  speed_and_rhythm: string;
+  speed_and_rhythm: string | {
+    duration_seconds: number;
+    mean_subject_speed: number;
+    peak_subject_speed: number;
+    mean_absolute_acceleration: number;
+    summary: string;
+  };
   shooting_steps: string[];
   common_mistakes: string[];
   equipment_tips: string[];
   safety_notes: string[];
+  evidence: Record<string, unknown>;
   provenance: Record<string, unknown>;
   warnings: string[];
 }
+
+export interface MotionCoachingUnavailable {
+  status: "coaching_unavailable";
+  reason_code: string;
+  missing_signals: string[];
+  explanation: string;
+  suggested_action: string;
+  motion_type: CpuMotionType;
+  confidence: number;
+  subject_route: PathPoint[];
+  camera_route: PathPoint[];
+  provenance: Record<string, unknown>;
+  warnings: string[];
+}
+
+export type MotionCoaching = MotionCoachingReady | MotionCoachingUnavailable;
 
 export interface PracticeIssueSegment {
   start_time: number;

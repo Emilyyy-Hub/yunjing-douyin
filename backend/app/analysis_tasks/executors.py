@@ -415,6 +415,16 @@ class PracticeScoringExecutor:
                     retryable=False,
                 )
             ) from exc
+        if reference.data_mode == GaussianDataMode.USER_VIDEO_REAL:
+            raise TaskExecutionFailure(
+                AnalysisTaskError(
+                    code=TaskErrorCode.INPUT_UNAVAILABLE,
+                    message="真实 CPU 参考教学尚未接入练习评分，请等待练习评分阶段批准。",
+                    stage=TaskStage.EXTRACTING_FRAMES,
+                    retryable=False,
+                    details={"reason": "real_cpu_practice_scoring_not_enabled"},
+                )
+            )
         coaching = reference.outputs.get("coaching")
         if not isinstance(coaching, dict):
             analysis_result = reference.outputs.get("analysis_result")

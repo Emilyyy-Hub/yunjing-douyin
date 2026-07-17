@@ -69,7 +69,7 @@ class SubjectTrackingTests(unittest.TestCase):
             start_time=0,
             end_time=4,
             data_mode=GaussianDataMode.USER_VIDEO_REAL,
-            requested_outputs=["video_preprocessing", "motion_analysis", "subject_path", "camera_path"],
+            requested_outputs=["video_preprocessing", "motion_analysis", "subject_path", "camera_path", "coaching"],
         ))
         awaiting = self.service.execute(task.analysis_id)
         self.assertEqual(awaiting.status, TaskStatus.AWAITING_INPUT)
@@ -101,7 +101,7 @@ class SubjectTrackingTests(unittest.TestCase):
         self.assertEqual(completed.status, TaskStatus.SUCCEEDED, completed.model_dump_json())
         result = self.service.get_result(awaiting.analysis_id)
         self.assertEqual(result.result_status.value, "ready")
-        self.assertEqual(result.requested_outputs, ["video_preprocessing", "motion_analysis", "subject_path", "camera_path"])
+        self.assertEqual(result.requested_outputs, ["video_preprocessing", "motion_analysis", "subject_path", "camera_path", "coaching"])
         track = result.outputs["roi_track"]
         summary = result.outputs["tracking_summary"]
         self.assertEqual(summary["tracker_name"], "MIL")
@@ -126,6 +126,11 @@ class SubjectTrackingTests(unittest.TestCase):
         self.assertTrue(result.outputs["motion_analysis_provenance"]["camera_path_is_estimated_2d"])
         self.assertEqual(len(result.outputs["subject_path"]), len(track))
         self.assertEqual(len(result.outputs["camera_path"]), len(track))
+        self.assertEqual(result.outputs["coaching"]["status"], "ready")
+        self.assertEqual(result.outputs["coaching"]["subject_route"], result.outputs["subject_path"])
+        self.assertEqual(result.outputs["coaching"]["camera_route"], result.outputs["camera_path"])
+        self.assertEqual(result.outputs["coaching"]["provenance"]["analysis_id"], awaiting.analysis_id)
+        self.assertFalse(result.outputs["coaching"]["provenance"]["is_mock"])
         self.assertNotIn(str(self.root), result.model_dump_json())
 
         tracking_progress = [call.kwargs["progress"] for call in transitions.call_args_list if call.kwargs["stage"] == TaskStage.TRACKING_SUBJECT]
@@ -140,6 +145,7 @@ class SubjectTrackingTests(unittest.TestCase):
         self.assertEqual(restored.roi.model_dump(), claimed.roi.model_dump(include={"x", "y", "width", "height"}))
         self.assertEqual(restored_result.outputs["tracking_summary"], summary)
         self.assertEqual(restored_result.outputs["motion_analysis"], result.outputs["motion_analysis"])
+        self.assertEqual(restored_result.outputs["coaching"], result.outputs["coaching"])
 
     def test_roi_api_binds_task_and_rejects_duplicate_submission(self) -> None:
         awaiting = self._prepare()
@@ -211,6 +217,9 @@ class SubjectTrackingTests(unittest.TestCase):
         self.assertNotIn("analysis_result", result.outputs)
         self.assertEqual(result.outputs["motion_analysis"]["reason_code"], "insufficient_tracking_coverage")
         self.assertEqual(result.outputs["camera_path"], [])
+        self.assertEqual(result.outputs["coaching"]["status"], "coaching_unavailable")
+        self.assertEqual(result.outputs["coaching"]["shooting_steps"], [])
+        self.assertFalse(result.outputs["coaching"]["provenance"]["is_mock"])
 
     def test_tracking_failure_returns_failed_without_mock_trajectory(self) -> None:
         awaiting = self._prepare()

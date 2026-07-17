@@ -356,13 +356,19 @@ GET /api/analyze/{analysis_id}/result
 
 `subject_path` 是归一化二维 ROI 中心轨迹；`camera_path` 是背景累计二维全局变换的反向教学估计。为了复用现有 Viewer，路径 `z` 仅承载 ROI 面积/全局尺度的显示代理，绝不表示深度。provenance 必须包含 `source=user_video`、`analysis_method=cpu_opencv_rule_based_motion_analysis`、`roi_method=cpu_opencv_tracker`、具体 `background_motion_method`、`camera_path_is_estimated_2d=true`，并将 `is_mock/is_vggt/is_3dgs` 全部标为 `false`。信号不足、背景特征不足、全局运动不稳定或规则歧义时必须返回 `analysis_unavailable`，不得强行分类或回退 Mock。
 
+用户 CPU 运镜分析完成后，同一 manifest 的 `outputs.coaching` 保存确定性规则教学。教学仅允许消费同一 `analysis_id` / `video_id` 下经过验证的用户 ROI 跟踪、`motion_analysis`、`motion_signals`、`subject_path` 和 `camera_path`。可用结果的 `status=ready`，至少包含 `motion_type`、规则 `confidence`、原样复用的 `subject_route/camera_route`、构图目标、主体尺度、移动方向、速度节奏、按真实时长和信号参数化的 `shooting_steps`、常见错误、器材建议、安全说明、`evidence`、provenance 和 warnings。
+
+`evidence` 至少记录主体中心起止点与位移、主体面积比例、背景水平/垂直/缩放趋势、速度与平均绝对加速度、`residual_jitter`、分类 margin、规则分数和规则置信度。真实教学最低规则置信度为具名常量 `0.55`。分析不可用、低置信度、轨迹或必要信号缺失、数据模式错误、任务/视频/ROI 绑定不一致或 provenance 不可信时返回 `status=coaching_unavailable`、`reason_code`、`missing_signals`、`explanation` 和 `suggested_action`，不得补入 Mock 教学。
+
+用户真实教学 provenance 固定标记 `source=user_video`、`motion_analysis_method=cpu_opencv_rule_based_motion_analysis`、`coaching_method=deterministic_rule_based_coaching`、`subject_path_source=tracked_roi_centers`、`camera_path_source=estimated_2d_background_motion`、`is_mock/is_vggt/is_3dgs=false`、`uses_external_model=false`。Mock 教学继续标记 `is_mock=true`；公开样例不得冒充用户结果。真实 CPU 参考教学尚未接入练习评分，当前评分执行器会明确拒绝该参考模式，评分公式和权重未在本阶段修改。
+
 ## 5.2 Executor 与持久化边界
 
 - Mock Executor 只生成明确标记为 `mock` 的教学结果，所有真实推理/训练标识均为 `false`；
 - Public Sample Executor 在没有合法配置时以 `sample_unavailable` 失败，不生成虚假 URL；
 - User CPU Preprocessing Executor 真实读取当前上传视频并执行 FFprobe、FFmpeg 裁剪和抽帧；它不执行 ROI 跟踪、运镜分析或 GPU 工作，也不回退 Mock；
 - ROI 延续阶段复用仓库已有 OpenCV MIL CPU Tracker；运行时同时检查 legacy MIL、CSRT/legacy CSRT 和 KCF/legacy KCF 兼容入口，不使用 GPU 或模型权重；
-- CPU 运镜分析复用真实帧和真实 ROI 轨迹，通过背景稀疏光流、RANSAC 全局二维变换与可审计规则生成四类基础分类和二维估计路线；不调用三维相机适配器，不生成教学或评分；
+- CPU 运镜分析复用真实帧和真实 ROI 轨迹，通过背景稀疏光流、RANSAC 全局二维变换与可审计规则生成四类基础分类和二维估计路线；随后由确定性规则生成可追溯教学，不调用三维相机适配器或外部模型，也不启用真实练习评分；
 - `offline_real_sample` 的延期 GPU Executor 仍以 `runtime_unavailable` 失败；
 - 任务保存在 `backend/processed/tasks/{analysis_id}/task.json`；结果保存在同目录的 `result.json`；
 - JSON 使用同目录临时文件后原子替换，后端重启后仍可读取；遗留 `running` 任务恢复为 `failed/task_interrupted`。
