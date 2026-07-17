@@ -23,6 +23,11 @@ class TaskStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
+class TaskType(str, Enum):
+    MOTION_ANALYSIS = "motion_analysis"
+    PRACTICE_SCORING = "practice_scoring"
+
+
 class TaskStage(str, Enum):
     CREATED = "created"
     QUEUED = "queued"
@@ -95,8 +100,11 @@ class RoiInput(BaseModel):
 
 
 class CreateAnalysisTaskRequest(BaseModel):
+    task_type: TaskType = TaskType.MOTION_ANALYSIS
     video_id: str | None = None
     scene_id: str | None = None
+    reference_analysis_id: str | None = None
+    practice_video_id: str | None = None
     start_time: float | None = Field(default=None, ge=0)
     end_time: float | None = Field(default=None, gt=0)
     roi: RoiInput | None = None
@@ -106,7 +114,29 @@ class CreateAnalysisTaskRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_request(self) -> "CreateAnalysisTaskRequest":
-        if bool(self.video_id) == bool(self.scene_id):
+        if self.task_type == TaskType.PRACTICE_SCORING:
+            if self.video_id or self.scene_id:
+                raise ValueError("practice scoring binds practice_video_id instead of video_id or scene_id")
+            if not self.reference_analysis_id or not ANALYSIS_ID_PATTERN.fullmatch(self.reference_analysis_id):
+                raise ValueError("practice scoring requires a valid reference_analysis_id")
+            if not self.practice_video_id or not VIDEO_ID_PATTERN.fullmatch(self.practice_video_id):
+                raise ValueError("practice scoring requires a valid practice_video_id")
+            if self.data_mode != GaussianDataMode.USER_VIDEO_REAL:
+                raise ValueError("practice scoring requires user_video_real data_mode")
+            if "practice_scoring" not in self.requested_outputs:
+                raise ValueError("practice scoring must request practice_scoring output")
+            if self.requested_outputs != ["practice_scoring"]:
+                raise ValueError("practice scoring only supports the practice_scoring output")
+            if self.roi is None:
+                raise ValueError("practice scoring requires an initialized practice ROI")
+        elif self.reference_analysis_id or self.practice_video_id:
+            raise ValueError("motion analysis cannot bind practice scoring fields")
+
+        if self.task_type == TaskType.PRACTICE_SCORING:
+            bound_input_is_valid = True
+        else:
+            bound_input_is_valid = bool(self.video_id) != bool(self.scene_id)
+        if not bound_input_is_valid:
             raise ValueError("exactly one of video_id or scene_id is required")
         if self.video_id and not VIDEO_ID_PATTERN.fullmatch(self.video_id):
             raise ValueError("video_id is invalid")
@@ -118,9 +148,9 @@ class CreateAnalysisTaskRequest(BaseModel):
             duration = self.end_time - self.start_time
             if duration < 3 or duration > 10:
                 raise ValueError("analysis clip duration must be between 3 and 10 seconds")
-        if self.data_mode == GaussianDataMode.PUBLIC_SAMPLE and not self.scene_id:
+        if self.task_type == TaskType.MOTION_ANALYSIS and self.data_mode == GaussianDataMode.PUBLIC_SAMPLE and not self.scene_id:
             raise ValueError("public_sample requires scene_id")
-        if self.data_mode != GaussianDataMode.PUBLIC_SAMPLE and not self.video_id:
+        if self.task_type == TaskType.MOTION_ANALYSIS and self.data_mode != GaussianDataMode.PUBLIC_SAMPLE and not self.video_id:
             raise ValueError("non-public analysis requires video_id")
         if len(set(self.requested_outputs)) != len(self.requested_outputs):
             raise ValueError("requested_outputs must be unique")
@@ -135,8 +165,14 @@ class AnalysisTaskRecord(BaseModel):
     stage: TaskStage
     progress: int = Field(ge=0, le=100)
     data_mode: GaussianDataMode
+    task_type: TaskType = TaskType.MOTION_ANALYSIS
     video_id: str | None = None
     scene_id: str | None = None
+    reference_analysis_id: str | None = None
+    practice_video_id: str | None = None
+    start_time: float | None = None
+    end_time: float | None = None
+    roi: RoiInput | None = None
     requested_outputs: list[str] = Field(min_length=1)
     result_status: ResultStatus
     result_manifest: str | None = None
@@ -152,6 +188,9 @@ class AnalysisTaskRecord(BaseModel):
     def validate_state(self) -> "AnalysisTaskRecord":
         if bool(self.video_id) == bool(self.scene_id):
             raise ValueError("task must bind exactly one video_id or scene_id")
+        if self.task_type == TaskType.PRACTICE_SCORING:
+            if self.video_id != self.practice_video_id or not self.reference_analysis_id or self.roi is None:
+                raise ValueError("practice task bindings are incomplete")
         if self.result_manifest and (
             not self.result_manifest.startswith("/processed/tasks/")
             or "\\" in self.result_manifest
@@ -207,6 +246,7 @@ class AnalysisResultManifest(BaseModel):
     artifacts: list[ResultArtifact] = Field(default_factory=list)
     provenance: TaskProvenance
     warnings: list[str] = Field(default_factory=list)
+    errors: list[dict[str, Any]] = Field(default_factory=list)
     generated_at: datetime
 
     @model_validator(mode="after")
@@ -229,6 +269,7 @@ class AnalysisTaskStatusResponse(BaseModel):
     stage: TaskStage
     progress: int
     data_mode: GaussianDataMode
+    task_type: TaskType
     result_status: ResultStatus
     warnings: list[str]
     error: AnalysisTaskError | None

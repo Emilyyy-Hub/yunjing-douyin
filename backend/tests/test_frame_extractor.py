@@ -146,6 +146,20 @@ class FrameExtractorTests(unittest.TestCase):
         self.assertEqual(result["frame_count"], 30)
         self.assertEqual(len(actual_frames), 30)
 
+    def test_clip_extraction_respects_time_range_and_isolated_output(self) -> None:
+        subprocess.run(
+            [
+                self.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=10",
+                "-t", "4", "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-y", str(self.video_path),
+            ],
+            check=True,
+        )
+        frames = frame_extractor.extract_clip_frames(self.video_id, 0, 4, 0.2, "practice-test")
+        self.assertGreaterEqual(len(frames), 19)
+        self.assertLessEqual(len(frames), 22)
+        self.assertTrue(all(frame.parent.name == "practice-test" for frame in frames))
+        self.assertTrue(all(frame.stat().st_size > 0 for frame in frames))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,7 @@
 - [docs/3DGS_VIEWER.md](docs/3DGS_VIEWER.md)：Gaussian Viewer 接入、公开样例真实性边界和验证状态。
 - [docs/SCENE_PACKAGE_CONTRACT.md](docs/SCENE_PACKAGE_CONTRACT.md)：VGGT → Canonical Scene Package → 3DGS Adapter RC1 数据契约。
 - [docs/OPENCV_THREEJS_ADAPTER.md](docs/OPENCV_THREEJS_ADAPTER.md)：Canonical OpenCV 相机到 Three.js 显示世界的坐标与轨迹转换。
+- [docs/PRACTICE_SCORING.md](docs/PRACTICE_SCORING.md)：CPU 目标运镜教学、练习 ROI 跟踪、固定权重评分和不可评分边界。
 - [AGENTS.md](AGENTS.md)：Codex 后续开发规则、边界和禁止事项。
 
 ## 当前阶段

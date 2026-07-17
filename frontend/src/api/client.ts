@@ -8,6 +8,7 @@ import type {
 } from "../types/analysis";
 
 const SAVED_ANALYSIS_ID_KEY = "yunjing.active-analysis-id";
+const SAVED_PRACTICE_ANALYSIS_ID_KEY = "yunjing.active-practice-analysis-id";
 
 export class AnalysisApiError extends Error {
   readonly detail: AnalysisTaskError | null;
@@ -72,6 +73,20 @@ export async function createAnalysisTask(
     signal,
   });
   saveAnalysisId(response.analysis_id);
+  return response;
+}
+
+export async function createPracticeScoringTask(
+  request: CreateAnalysisTaskRequest,
+  signal?: AbortSignal,
+): Promise<CreateAnalysisTaskResponse> {
+  const response = await requestJson<CreateAnalysisTaskResponse>("/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+  savePracticeAnalysisId(response.analysis_id);
   return response;
 }
 
@@ -140,6 +155,23 @@ export function getSavedAnalysisId(): string | null {
 export function clearSavedAnalysisId(): void {
   if (typeof window !== "undefined" && window.localStorage) {
     window.localStorage.removeItem(SAVED_ANALYSIS_ID_KEY);
+  }
+}
+
+export function savePracticeAnalysisId(analysisId: string): void {
+  if (typeof window !== "undefined" && window.localStorage) {
+    window.localStorage.setItem(SAVED_PRACTICE_ANALYSIS_ID_KEY, analysisId);
+  }
+}
+
+export function getSavedPracticeAnalysisId(): string | null {
+  if (typeof window === "undefined" || !window.localStorage) return null;
+  return window.localStorage.getItem(SAVED_PRACTICE_ANALYSIS_ID_KEY);
+}
+
+export function clearSavedPracticeAnalysisId(): void {
+  if (typeof window !== "undefined" && window.localStorage) {
+    window.localStorage.removeItem(SAVED_PRACTICE_ANALYSIS_ID_KEY);
   }
 }
 

@@ -8,9 +8,10 @@ interface VideoPlayerProps {
   roi: Roi | null;
   onDuration: (duration: number) => void;
   onRoiChange: (roi: Roi) => void;
+  requireRoiBeforePlayback?: boolean;
 }
 
-export function VideoPlayer({ videoUrl, duration, roi, onDuration, onRoiChange }: VideoPlayerProps) {
+export function VideoPlayer({ videoUrl, duration, roi, onDuration, onRoiChange, requireRoiBeforePlayback = false }: VideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = React.useState(false);
 
@@ -41,9 +42,10 @@ export function VideoPlayer({ videoUrl, duration, roi, onDuration, onRoiChange }
         <SubjectSelector roi={roi} onChange={onRoiChange} />
       </div>
       <div className="video-actions">
-        <button type="button" className="secondary-button" onClick={togglePlay}>
+        <button type="button" className="secondary-button" onClick={togglePlay} disabled={requireRoiBeforePlayback && !roi}>
           {isPlaying ? "暂停" : "播放"}
         </button>
+        {requireRoiBeforePlayback && !roi ? <span>请先在首帧框选人物，再播放检查视频。</span> : null}
         <span>视频时长：{duration ? `${duration.toFixed(1)} 秒` : "读取中"}</span>
       </div>
     </div>

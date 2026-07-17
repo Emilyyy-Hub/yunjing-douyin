@@ -1,6 +1,13 @@
 import { validatePublicGaussianManifest } from "../gaussian-viewer/manifest";
 import type { PublicGaussianSampleManifest } from "../gaussian-viewer/types";
-import type { AnalysisResult, AnalysisResultManifest, PathPoint, ShotType } from "../types/analysis";
+import type {
+  AnalysisResult,
+  AnalysisResultManifest,
+  MotionCoaching,
+  PathPoint,
+  PracticeScoring,
+  ShotType,
+} from "../types/analysis";
 
 const SHOT_TYPES = new Set<ShotType>(["推镜头", "拉镜头", "横移跟拍", "固定机位"]);
 
@@ -40,4 +47,18 @@ export function extractGaussianResult(manifest: AnalysisResultManifest): PublicG
   const artifact = manifest.artifacts.find((item) => item.name === "gaussian_model" && item.status === "ready");
   if (!artifact || artifact.url !== validation.manifest.model_url) return null;
   return validation.manifest;
+}
+
+export function extractMotionCoaching(manifest: AnalysisResultManifest): MotionCoaching | null {
+  const value = manifest.outputs.coaching as Partial<MotionCoaching> | undefined;
+  if (!value || typeof value.motion_type !== "string" || !Array.isArray(value.shooting_steps)) return null;
+  if (!Array.isArray(value.subject_route) || !Array.isArray(value.camera_route) || !value.composition_target) return null;
+  return value as MotionCoaching;
+}
+
+export function extractPracticeScoring(manifest: AnalysisResultManifest): PracticeScoring | null {
+  const value = manifest.outputs.practice_scoring as Partial<PracticeScoring> | undefined;
+  if (!value || (value.status !== "ready" && value.status !== "score_unavailable")) return null;
+  if (typeof value.reference_analysis_id !== "string" || typeof value.practice_video_id !== "string") return null;
+  return value as PracticeScoring;
 }

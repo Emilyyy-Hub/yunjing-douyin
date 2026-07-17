@@ -79,7 +79,7 @@ export function buildAnalysisTaskRequest(input: TaskRequestInput): CreateAnalysi
     question: input.question,
     data_mode: input.mode,
     requested_outputs: input.mode === "mock"
-      ? ["analysis_result"]
-      : ["analysis_result", "threejs_camera", "gaussian_model"],
+      ? ["analysis_result", "coaching"]
+      : ["analysis_result", "coaching", "threejs_camera", "gaussian_model"],
   };
 }

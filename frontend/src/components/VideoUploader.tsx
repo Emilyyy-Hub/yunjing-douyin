@@ -5,11 +5,18 @@ import type { VideoUploadResponse } from "../types/analysis";
 interface VideoUploaderProps {
   onVideoSelected: (file: File, response: VideoUploadResponse) => void;
   onError: (message: string) => void;
+  label?: string;
+  hint?: string;
 }
 
 const MAX_FILE_SIZE_MB = 200;
 
-export function VideoUploader({ onVideoSelected, onError }: VideoUploaderProps) {
+export function VideoUploader({
+  onVideoSelected,
+  onError,
+  label = "上传本地视频",
+  hint = "支持 MP4，文件会保存到本地 FastAPI 服务。",
+}: VideoUploaderProps) {
   const [uploading, setUploading] = React.useState(false);
 
   async function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -44,10 +51,10 @@ export function VideoUploader({ onVideoSelected, onError }: VideoUploaderProps) 
   return (
     <div className="upload-panel">
       <label className="upload-button">
-        {uploading ? "上传中..." : "上传本地视频"}
+        {uploading ? "上传中..." : label}
         <input type="file" accept="video/mp4" onChange={handleChange} disabled={uploading} />
       </label>
-      <p className="hint">支持 MP4，文件会保存到本地 FastAPI 服务，分析结果仍使用 Mock。</p>
+      <p className="hint">{hint}</p>
     </div>
   );
 }

@@ -192,10 +192,28 @@ HTTP `202 Accepted`
 
 可选请求字段：
 
+- `task_type`：`motion_analysis / practice_scoring`，默认 `motion_analysis`；
 - `data_mode`：`mock / public_sample / offline_real_sample / user_video_real`，默认 `mock`；
 - `requested_outputs`：输出名称数组，默认 `["analysis_result"]`。
 
 请求必须且只能绑定一个 `video_id` 或 `scene_id`。`public_sample` 必须使用 `scene_id`，其他模式必须使用 `video_id`。
+
+练习评分复用同一路由，但使用以下绑定，不得同时传 `video_id` 或 `scene_id`：
+
+```json
+{
+  "task_type": "practice_scoring",
+  "reference_analysis_id": "analysis_0123456789abcdef01234567",
+  "practice_video_id": "video_0123456789ab",
+  "start_time": 0,
+  "end_time": 4,
+  "roi": {"x": 0.2, "y": 0.1, "width": 0.3, "height": 0.6},
+  "data_mode": "user_video_real",
+  "requested_outputs": ["practice_scoring"]
+}
+```
+
+`roi` 是练习视频首帧由用户初始化的人物 ROI。任务记录必须持久化 `reference_analysis_id`、`practice_video_id`、片段和 ROI；评分仍通过第 5、5.1 节的原状态与结果接口查询。
 
 ## 5. 查询分析任务状态
 
@@ -210,12 +228,15 @@ GET /api/analyze/{analysis_id}
   "stage": "analyzing_camera",
   "progress": 40,
   "data_mode": "mock",
+  "task_type": "motion_analysis",
   "result_status": "unavailable",
   "warnings": [],
   "error": null,
   "updated_at": "2026-07-16T12:00:00Z"
 }
 ```
+
+练习评分结果位于 `outputs.practice_scoring`。可评分时包含固定五项分数、`overall_score`、`metric_weights`、`issue_segments`、优缺点、改进动作、warnings 和 provenance；必需信号不足时返回 `status=score_unavailable`、`overall_score=null`、`reason_code`、`missing_signals`、说明与建议动作，不得按剩余指标重算总分。
 
 `status` 只表示任务总体状态；`result_status` 独立使用 `unavailable / partial / ready / invalid`。`progress` 范围为 0～100，且不得倒退。终态任务不能回到 `running`。
 

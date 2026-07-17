@@ -13,6 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = BACKEND_DIR / "processed"
 DEFAULT_FRAME_INTERVAL = 1.0
 MAX_FRAMES = 30
+MAX_CLIP_FRAMES = 60
 VIDEO_ID_PATTERN = re.compile(r"video_[A-Za-z0-9_-]{1,64}")
 
 
@@ -215,3 +216,72 @@ def extract_frames(
         "frames": [f"{output_url}/{frame.name}" for frame in frame_files],
         "video_metadata": metadata,
     }
+
+
+def extract_clip_frames(
+    video_id: str,
+    start_time: float,
+    end_time: float,
+    frame_interval: float,
+    output_key: str,
+) -> list[Path]:
+    """Extract a bounded clip into an isolated processed subdirectory."""
+    if start_time < 0 or end_time <= start_time or not 3 <= end_time - start_time <= 10:
+        raise FrameExtractionError("练习片段长度必须为 3～10 秒。")
+    if frame_interval <= 0:
+        raise FrameExtractionError("抽帧时间间隔必须大于 0 秒。")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", output_key):
+        raise FrameExtractionError("抽帧输出标识无效。")
+
+    video_path = resolve_video_path(video_id)
+    metadata = probe_video(video_path)
+    if end_time > float(metadata["duration"]) + 0.05:
+        raise FrameExtractionError("练习片段超出视频时长。")
+    ffmpeg = _find_binary("ffmpeg")
+    video_output_dir = (PROCESSED_DIR / video_id).resolve()
+    processed_root = PROCESSED_DIR.resolve()
+    if processed_root not in video_output_dir.parents:
+        raise VideoIdNotFoundError("video_id 不存在。")
+    video_output_dir.mkdir(parents=True, exist_ok=True)
+    frames_dir = video_output_dir / output_key
+    temporary_dir = video_output_dir / f".{output_key}_{uuid4().hex}"
+    temporary_dir.mkdir()
+    output_pattern = temporary_dir / "frame_%04d.jpg"
+    maximum = min(MAX_CLIP_FRAMES, int((end_time - start_time) / frame_interval) + 2)
+    try:
+        result = _run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-ss",
+                f"{start_time:.6f}",
+                "-t",
+                f"{end_time - start_time:.6f}",
+                "-i",
+                str(video_path),
+                "-vf",
+                f"fps={1.0 / frame_interval:.12g}",
+                "-frames:v",
+                str(maximum),
+                "-q:v",
+                "2",
+                "-start_number",
+                "1",
+                "-y",
+                str(output_pattern),
+            ],
+            timeout=120,
+        )
+        if result.returncode != 0:
+            raise FrameExtractionError("FFmpeg 练习片段抽帧执行失败。")
+        generated = sorted(temporary_dir.glob("frame_*.jpg"))
+        if len(generated) < 2:
+            raise FrameExtractionError("练习片段没有生成足够的抽帧图片。")
+        if frames_dir.exists():
+            shutil.rmtree(frames_dir)
+        temporary_dir.replace(frames_dir)
+    finally:
+        if temporary_dir.exists():
+            shutil.rmtree(temporary_dir, ignore_errors=True)
+    return sorted(frames_dir.glob("frame_*.jpg"))

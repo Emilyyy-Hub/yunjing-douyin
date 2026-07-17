@@ -10,6 +10,7 @@ interface AnalysisProgressProps {
   polling: boolean;
   onRetryQuery: () => void;
   onReset: () => void;
+  context?: "analysis" | "practice";
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -24,15 +25,15 @@ const STAGE_LABELS: Record<string, string> = {
   completed: "任务已完成",
 };
 
-export function AnalysisProgress({ mode, task, error, message, restored, polling, onRetryQuery, onReset }: AnalysisProgressProps) {
+export function AnalysisProgress({ mode, task, error, message, restored, polling, onRetryQuery, onReset, context = "analysis" }: AnalysisProgressProps) {
   const definition = getAnalysisMode(mode);
   const progress = task?.progress ?? 0;
   const stage = task ? STAGE_LABELS[task.stage] ?? task.stage : "正在创建任务";
   return (
     <div className="panel progress-panel">
       <div className="scene-header">
-        <div className="section-title">后端任务状态</div>
-        <span className={`mode-badge ${mode}`}>{definition.badge}</span>
+        <div className="section-title">{context === "practice" ? "练习评分任务状态" : "后端任务状态"}</div>
+        <span className={`mode-badge ${mode}`}>{context === "practice" ? "CPU 规则评分" : definition.badge}</span>
       </div>
       {restored ? <div className="message success">已根据保存的 analysis_id 恢复查询，没有重复创建任务。</div> : null}
       <div className="progress-bar" aria-label="分析进度">

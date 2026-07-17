@@ -60,6 +60,7 @@ export interface VideoUploadResponse {
 }
 
 export type AnalysisTaskStatus = "pending" | "running" | "succeeded" | "failed" | "cancelled";
+export type AnalysisTaskType = "motion_analysis" | "practice_scoring";
 
 export type AnalysisTaskStage =
   | "created"
@@ -95,8 +96,11 @@ export interface AnalysisTaskError {
 }
 
 export interface CreateAnalysisTaskRequest {
+  task_type?: AnalysisTaskType;
   video_id?: string;
   scene_id?: string;
+  reference_analysis_id?: string;
+  practice_video_id?: string;
   start_time?: number;
   end_time?: number;
   roi?: Roi;
@@ -116,6 +120,7 @@ export interface AnalysisTaskStatusResponse {
   stage: AnalysisTaskStage;
   progress: number;
   data_mode: AnalysisDataMode;
+  task_type?: AnalysisTaskType;
   result_status: AnalysisResultStatus;
   warnings: string[];
   error: AnalysisTaskError | null;
@@ -147,5 +152,77 @@ export interface AnalysisResultManifest {
   artifacts: AnalysisResultArtifact[];
   provenance: AnalysisTaskProvenance;
   warnings: string[];
+  errors?: Array<Record<string, unknown>>;
   generated_at: string;
 }
+
+export interface MotionCoaching {
+  motion_type: ShotType;
+  confidence: number;
+  subject_route: PathPoint[];
+  camera_route: PathPoint[];
+  composition_target: {
+    center_x: number;
+    center_y: number;
+    tolerance_x: number;
+    tolerance_y: number;
+    description: string;
+  };
+  subject_scale_change: "increase" | "decrease" | "stable";
+  movement_direction: string;
+  speed_and_rhythm: string;
+  shooting_steps: string[];
+  common_mistakes: string[];
+  equipment_tips: string[];
+  safety_notes: string[];
+  provenance: Record<string, unknown>;
+  warnings: string[];
+}
+
+export interface PracticeIssueSegment {
+  start_time: number;
+  end_time: number;
+  issue_type: string;
+  severity: "low" | "medium" | "high";
+  explanation: string;
+  correction: string;
+}
+
+export interface PracticeScoreReady {
+  status: "ready";
+  reference_analysis_id: string;
+  practice_video_id: string;
+  stability_score: number;
+  subject_centering_score: number;
+  subject_scale_score: number;
+  movement_direction_score: number;
+  rhythm_score: number;
+  overall_score: number;
+  metric_weights: Record<string, number>;
+  issue_segments: PracticeIssueSegment[];
+  strengths: string[];
+  weaknesses: string[];
+  improvement_actions: string[];
+  warnings: string[];
+  provenance: Record<string, unknown>;
+}
+
+export interface PracticeScoreUnavailable {
+  status: "score_unavailable";
+  reason_code: string;
+  missing_signals: string[];
+  explanation: string;
+  suggested_action: string;
+  reference_analysis_id: string;
+  practice_video_id: string;
+  overall_score: null;
+  metric_weights: Record<string, number>;
+  issue_segments: [];
+  strengths: [];
+  weaknesses: [];
+  improvement_actions: [];
+  warnings: string[];
+  provenance: Record<string, unknown>;
+}
+
+export type PracticeScoring = PracticeScoreReady | PracticeScoreUnavailable;

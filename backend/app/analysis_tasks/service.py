@@ -5,6 +5,7 @@ from uuid import uuid4
 from app.analysis_tasks.executors import (
     AnalysisExecutor,
     MockAnalysisExecutor,
+    PracticeScoringExecutor,
     PublicSampleAnalysisExecutor,
     RealAnalysisExecutor,
     TaskExecutionFailure,
@@ -25,6 +26,7 @@ from app.analysis_tasks.schemas import (
     TaskProvenance,
     TaskStage,
     TaskStatus,
+    TaskType,
 )
 from app.gaussian.schemas import GaussianDataMode
 
@@ -42,6 +44,7 @@ class AnalysisTaskService:
             GaussianDataMode.OFFLINE_REAL_SAMPLE: RealAnalysisExecutor(GaussianDataMode.OFFLINE_REAL_SAMPLE),
             GaussianDataMode.USER_VIDEO_REAL: RealAnalysisExecutor(GaussianDataMode.USER_VIDEO_REAL),
         }
+        self.practice_executor = PracticeScoringExecutor(self.repository.get_result)
 
     def create(self, request: CreateAnalysisTaskRequest) -> AnalysisTaskRecord:
         timestamp = utc_now()
@@ -56,20 +59,28 @@ class AnalysisTaskService:
             stage=TaskStage.CREATED,
             progress=0,
             data_mode=request.data_mode,
-            video_id=request.video_id,
+            task_type=request.task_type,
+            video_id=request.practice_video_id if request.task_type == TaskType.PRACTICE_SCORING else request.video_id,
             scene_id=request.scene_id,
+            reference_analysis_id=request.reference_analysis_id,
+            practice_video_id=request.practice_video_id,
+            start_time=request.start_time,
+            end_time=request.end_time,
+            roi=request.roi,
             requested_outputs=request.requested_outputs,
             result_status=ResultStatus.UNAVAILABLE,
             result_manifest=None,
             provenance=TaskProvenance(
-                source="requested_real_executor" if is_real_mode else (
+                source="cpu_rule_based_practice_scoring" if request.task_type == TaskType.PRACTICE_SCORING else (
+                    "requested_real_executor" if is_real_mode else (
                     "configured_public_sample" if request.data_mode == GaussianDataMode.PUBLIC_SAMPLE else "built_in_mock_analysis"
+                    )
                 ),
                 data_mode=request.data_mode,
                 is_real_inference=False,
                 is_real_training=False,
-                is_user_video=request.data_mode == GaussianDataMode.USER_VIDEO_REAL,
-                is_current_upload_result=False,
+                is_user_video=request.task_type == TaskType.PRACTICE_SCORING or request.data_mode == GaussianDataMode.USER_VIDEO_REAL,
+                is_current_upload_result=request.task_type == TaskType.PRACTICE_SCORING,
             ),
             warnings=[],
             error=None,
@@ -103,7 +114,7 @@ class AnalysisTaskService:
                 progress=progress,
             )
 
-        executor = self.executors[task.data_mode]
+        executor = self.practice_executor if task.task_type == TaskType.PRACTICE_SCORING else self.executors[task.data_mode]
         try:
             result = executor.execute(task, report_progress)
             manifest_url = self.repository.save_result(result)

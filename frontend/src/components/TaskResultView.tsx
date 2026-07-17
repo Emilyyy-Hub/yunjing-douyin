@@ -1,8 +1,10 @@
 import { getAnalysisMode } from "../data/analysis-modes";
-import { extractCameraMotionResult, extractGaussianResult } from "../data/task-results";
+import { extractCameraMotionResult, extractGaussianResult, extractMotionCoaching } from "../data/task-results";
 import { GaussianSplatViewer } from "../gaussian-viewer/GaussianSplatViewer";
 import type { AnalysisResultManifest, FrontendAnalysisDataMode } from "../types/analysis";
 import { AnalysisResult } from "./AnalysisResult";
+import { MotionCoachingCard } from "./MotionCoachingCard";
+import { PracticeScoringPanel } from "./PracticeScoringPanel";
 
 interface TaskResultViewProps {
   manifest: AnalysisResultManifest;
@@ -16,6 +18,7 @@ export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
   const mode = getAnalysisMode(displayMode);
   const motionResult = extractCameraMotionResult(manifest);
   const gaussianManifest = extractGaussianResult(manifest);
+  const coaching = extractMotionCoaching(manifest);
 
   return (
     <section className="task-result">
@@ -41,17 +44,23 @@ export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
       </div>
 
       {motionResult ? (
-        <AnalysisResult
-          result={motionResult}
-          title={`${mode.badge} · Camera Motion 结果`}
-          gaussianManifest={gaussianManifest}
-          gaussianAvailabilityMessage={
-            manifest.data_mode === "public_sample"
-              ? "结果中没有 ready 且 URL 匹配的合法 Gaussian 资源，Viewer 未加载。"
-              : "当前模式没有可用的 Gaussian 结果，Viewer 未加载。"
-          }
-          onReset={onReset}
-        />
+        <>
+          <AnalysisResult
+            result={motionResult}
+            title={`${mode.badge} · Camera Motion 结果`}
+            gaussianManifest={gaussianManifest}
+            gaussianAvailabilityMessage={
+              manifest.data_mode === "public_sample"
+                ? "结果中没有 ready 且 URL 匹配的合法 Gaussian 资源，Viewer 未加载。"
+                : "当前模式没有可用的 Gaussian 结果，Viewer 未加载。"
+            }
+            onReset={onReset}
+          />
+          {coaching ? <MotionCoachingCard coaching={coaching} /> : (
+            <div className="panel viewer-unavailable"><div className="section-title">目标运镜教学</div><p>当前结果没有可验证的 coaching 输出。</p></div>
+          )}
+          {coaching ? <PracticeScoringPanel referenceAnalysisId={manifest.analysis_id} /> : null}
+        </>
       ) : (
         <div className="result-layout">
           <div className="panel viewer-unavailable">
