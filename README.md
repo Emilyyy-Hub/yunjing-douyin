@@ -167,7 +167,19 @@ cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8011
 ```
 
-健康检查地址为 `http://127.0.0.1:8011/api/health`。当前 Windows 环境拒绝绑定 8000，且该端口没有监听进程或系统排除记录，因此本地基线统一使用已验证的 8011；前端 Vite 代理也使用该端口。
+健康检查地址为 `http://127.0.0.1:8011/api/health`。本机已真实验证 Uvicorn 可以监听该地址并返回 `{"status":"ok"}`，前端 Vite 代理也已统一使用该端口。
+
+当前 Windows 环境中，`8000`、`8001` 虽然没有 `LISTENING` 进程，却被 Windows 用户模式驱动框架宿主以 `BOUND` 状态占用，因此绑定 `127.0.0.1:8000` 会返回 `WinError 10013`。同时，本机 TCP 动态端口范围被设置为 `1024～65534`，会让常见开发端口被系统组件当作临时出站端口使用。该问题不来自 FastAPI、Uvicorn、Windows 防火墙入站策略或项目启动脚本。诊断时使用：
+
+```powershell
+netstat -ano -q -p tcp | Select-String ':8000\s|:8001\s|:8011\s'
+netsh interface ipv4 show dynamicportrange protocol=tcp
+netsh interface ipv4 show excludedportrange protocol=tcp
+```
+
+不要为解决该问题终止 `WUDFCompanionHost` 等系统驱动宿主，也不要把“以管理员身份运行 Uvicorn”作为长期方案。需要从系统层恢复默认动态端口范围时，应由 Windows 管理员先确认 VPN、代理、驱动或企业策略要求，再在独立维护窗口处理；项目日常开发直接使用已验证的 `8011`。
+
+如果 PowerShell `Start-Process` 报告 `Path`/`PATH` 重复关键字，说明调用进程同时携带两个仅大小写不同的环境变量。直接在当前终端执行上述 Uvicorn 命令不受影响；启动脚本若使用 `Start-Process`，应只在该脚本进程内合并为单一 `Path`，不要修改业务代码。
 
 `backend/.ffmpeg` 是本机忽略目录，不随 Git 分发。当前机器的 FFmpeg/FFprobe 8.1.2 已验证可调用；新机器如果没有 FFmpeg，不得由开发任务自动下载二进制文件，应由用户在 Windows 手动安装可信发行版，然后选择一种配置方式：
 

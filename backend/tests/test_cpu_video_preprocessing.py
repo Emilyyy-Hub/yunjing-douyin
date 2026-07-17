@@ -77,6 +77,13 @@ class CpuVideoPreprocessingTests(unittest.TestCase):
         with self.source_video.open("rb") as stream:
             uploaded = asyncio.run(upload_video(UploadFile(file=stream, filename="valid.mp4", headers={"content-type": "video/mp4"})))
 
+        preview_name = uploaded.preview_url.removeprefix("/uploads/")
+        preview_path = self.upload_dir / preview_name
+        self.assertEqual(uploaded.preview_url, f"/uploads/{uploaded.video_id}.preview.mp4")
+        self.assertTrue(preview_path.is_file())
+        self.assertEqual(frame_extractor.probe_video(preview_path)["codec"], "h264")
+        self.assertNotRegex(uploaded.model_dump_json(), r"[A-Za-z]:[\\/]")
+
         request = self._request(uploaded.video_id)
         task = self.service.create(request)
         with patch.object(self.repository, "transition", wraps=self.repository.transition) as transitions:

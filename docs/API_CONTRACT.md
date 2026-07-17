@@ -121,7 +121,7 @@ file: 视频文件
 {
   "video_id": "video_001",
   "duration": 12.6,
-  "preview_url": "/uploads/video_001.mp4"
+  "preview_url": "/uploads/video_001.preview.mp4"
 }
 ```
 
@@ -129,7 +129,7 @@ file: 视频文件
 
 - `video_id`：后续分析使用的视频 ID；
 - `duration`：视频总时长，单位秒；
-- `preview_url`：浏览器可预览的视频地址。
+- `preview_url`：浏览器可预览的安全相对地址。对于 HEVC 等浏览器不稳定支持的编码，后端返回 H.264 预览副本；CPU 分析仍使用 `video_id` 对应的原始上传文件。
 
 待确认：
 
