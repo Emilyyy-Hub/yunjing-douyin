@@ -9,6 +9,7 @@ import type {
   ShotType,
   VideoPreprocessingResult,
   SubjectTrackingOutput,
+  CpuMotionAnalysis,
 } from "../types/analysis";
 
 const SHOT_TYPES = new Set<ShotType>(["推镜头", "拉镜头", "横移跟拍", "固定机位"]);
@@ -71,7 +72,7 @@ export function extractVideoPreprocessing(manifest: AnalysisResultManifest): Vid
   const result = value as Partial<VideoPreprocessingResult>;
   if (
     typeof result.video_id !== "string"
-    || !["awaiting_roi", "tracking_completed", "analysis_unavailable"].includes(result.processing_status ?? "")
+    || !["awaiting_roi", "tracking_completed", "motion_analysis_completed", "analysis_unavailable"].includes(result.processing_status ?? "")
     || typeof result.first_frame !== "string"
     || !result.first_frame.startsWith("/processed/")
     || typeof result.frame_count !== "number"
@@ -98,5 +99,32 @@ export function extractSubjectTracking(manifest: AnalysisResultManifest): Subjec
     tracking_summary: summary as SubjectTrackingOutput["tracking_summary"],
     processing_status: processingStatus,
     tracking_provenance: (provenance && typeof provenance === "object" ? provenance : {}) as Record<string, unknown>,
+  };
+}
+
+export function extractCpuMotionAnalysis(manifest: AnalysisResultManifest): CpuMotionAnalysis | null {
+  if (manifest.data_mode !== "user_video_real") return null;
+  const value = manifest.outputs.motion_analysis;
+  if (!value || typeof value !== "object") return null;
+  const result = value as Record<string, unknown>;
+  if (
+    !["ready", "analysis_unavailable"].includes(String(result.status))
+    || typeof result.motion_type !== "string"
+    || typeof result.confidence !== "number"
+    || result.confidence < 0
+    || result.confidence > 1
+    || result.confidence_semantics !== "rule_signal_consistency_not_ml_probability"
+  ) return null;
+  const subjectPath = manifest.outputs.subject_path;
+  const cameraPath = manifest.outputs.camera_path;
+  if (!isPath(subjectPath) || !isPath(cameraPath)) {
+    if (result.status !== "analysis_unavailable") return null;
+  }
+  return {
+    ...(result as unknown as CpuMotionAnalysis),
+    subject_path: isPath(subjectPath) ? subjectPath : [],
+    camera_path: isPath(cameraPath) ? cameraPath : [],
+    provenance: (manifest.outputs.motion_analysis_provenance ?? {}) as Record<string, unknown>,
+    warnings: manifest.warnings,
   };
 }

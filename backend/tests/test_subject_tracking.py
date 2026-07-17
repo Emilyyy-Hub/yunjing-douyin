@@ -69,7 +69,7 @@ class SubjectTrackingTests(unittest.TestCase):
             start_time=0,
             end_time=4,
             data_mode=GaussianDataMode.USER_VIDEO_REAL,
-            requested_outputs=["video_preprocessing"],
+            requested_outputs=["video_preprocessing", "motion_analysis", "subject_path", "camera_path"],
         ))
         awaiting = self.service.execute(task.analysis_id)
         self.assertEqual(awaiting.status, TaskStatus.AWAITING_INPUT)
@@ -100,6 +100,8 @@ class SubjectTrackingTests(unittest.TestCase):
             completed = self.service.track_subject(awaiting.analysis_id)
         self.assertEqual(completed.status, TaskStatus.SUCCEEDED, completed.model_dump_json())
         result = self.service.get_result(awaiting.analysis_id)
+        self.assertEqual(result.result_status.value, "ready")
+        self.assertEqual(result.requested_outputs, ["video_preprocessing", "motion_analysis", "subject_path", "camera_path"])
         track = result.outputs["roi_track"]
         summary = result.outputs["tracking_summary"]
         self.assertEqual(summary["tracker_name"], "MIL")
@@ -117,17 +119,27 @@ class SubjectTrackingTests(unittest.TestCase):
         self.assertEqual(result.outputs["selected_roi"]["video_id"], VIDEO_ID)
         self.assertEqual(result.outputs["selected_roi"]["coordinate_space"], "normalized_top_left")
         self.assertFalse(result.outputs["tracking_provenance"]["is_mock"])
-        self.assertNotIn("confidence", result.model_dump_json())
+        self.assertEqual(result.outputs["motion_analysis"]["confidence_semantics"], "rule_signal_consistency_not_ml_probability")
+        self.assertIn(result.outputs["motion_analysis"]["motion_type"], {"push_in", "pull_out", "lateral_follow", "static_camera"})
+        self.assertEqual(result.outputs["processing_status"], "motion_analysis_completed")
+        self.assertEqual(result.outputs["motion_analysis_provenance"]["source"], "user_video")
+        self.assertTrue(result.outputs["motion_analysis_provenance"]["camera_path_is_estimated_2d"])
+        self.assertEqual(len(result.outputs["subject_path"]), len(track))
+        self.assertEqual(len(result.outputs["camera_path"]), len(track))
         self.assertNotIn(str(self.root), result.model_dump_json())
 
         tracking_progress = [call.kwargs["progress"] for call in transitions.call_args_list if call.kwargs["stage"] == TaskStage.TRACKING_SUBJECT]
         expected_progress = [56] + [55 + round(40 * processed / len(track)) for processed in range(1, len(track) + 1)]
         self.assertEqual(tracking_progress, expected_progress)
+        motion_progress = [call.kwargs["progress"] for call in transitions.call_args_list if call.kwargs["stage"] == TaskStage.ANALYZING_MOTION]
+        expected_motion_progress = [95] + [95 + int(4 * processed / (len(track) - 1)) for processed in range(1, len(track))]
+        self.assertEqual(motion_progress, expected_motion_progress)
 
         restored = AnalysisTaskRepository(self.processed).get(awaiting.analysis_id)
         restored_result = AnalysisTaskRepository(self.processed).get_result(awaiting.analysis_id)
         self.assertEqual(restored.roi.model_dump(), claimed.roi.model_dump(include={"x", "y", "width", "height"}))
         self.assertEqual(restored_result.outputs["tracking_summary"], summary)
+        self.assertEqual(restored_result.outputs["motion_analysis"], result.outputs["motion_analysis"])
 
     def test_roi_api_binds_task_and_rejects_duplicate_submission(self) -> None:
         awaiting = self._prepare()
@@ -197,7 +209,8 @@ class SubjectTrackingTests(unittest.TestCase):
         self.assertEqual(result.outputs["processing_status"], "analysis_unavailable")
         self.assertEqual(result.outputs["tracking_summary"]["reason_code"], "insufficient_tracking_coverage")
         self.assertNotIn("analysis_result", result.outputs)
-        self.assertNotIn("camera_path", result.model_dump_json())
+        self.assertEqual(result.outputs["motion_analysis"]["reason_code"], "insufficient_tracking_coverage")
+        self.assertEqual(result.outputs["camera_path"], [])
 
     def test_tracking_failure_returns_failed_without_mock_trajectory(self) -> None:
         awaiting = self._prepare()

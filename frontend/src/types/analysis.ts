@@ -73,6 +73,8 @@ export type AnalysisTaskStage =
   | "validating_roi"
   | "tracking_subject"
   | "tracking_completed"
+  | "analyzing_motion"
+  | "motion_analysis_completed"
   | "analyzing_camera"
   | "validating_scene_package"
   | "converting_coordinates"
@@ -105,7 +107,8 @@ export type AnalysisTaskErrorCode =
   | "roi_invalid"
   | "roi_conflict"
   | "tracker_unavailable"
-  | "tracking_failed";
+  | "tracking_failed"
+  | "motion_analysis_failed";
 
 export interface AnalysisTaskError {
   code: AnalysisTaskErrorCode;
@@ -187,7 +190,7 @@ export interface VideoPreprocessingResult {
   first_frame: string;
   frame_count: number;
   frame_interval?: number;
-  processing_status: "awaiting_roi" | "tracking_completed" | "analysis_unavailable";
+  processing_status: "awaiting_roi" | "tracking_completed" | "motion_analysis_completed" | "analysis_unavailable";
   provenance: Record<string, unknown>;
   warnings: string[];
   errors: Array<Record<string, unknown>>;
@@ -225,6 +228,24 @@ export interface SubjectTrackingOutput {
   tracking_summary: TrackingSummary;
   processing_status: "tracking_completed" | "analysis_unavailable";
   tracking_provenance: Record<string, unknown>;
+}
+
+export type CpuMotionType = "push_in" | "pull_out" | "lateral_follow" | "static_camera" | "unavailable";
+
+export interface CpuMotionAnalysis {
+  status: "ready" | "analysis_unavailable";
+  reason_code: string | null;
+  motion_type: CpuMotionType;
+  confidence: number;
+  confidence_semantics: "rule_signal_consistency_not_ml_probability";
+  subject_scale_change?: number;
+  background_scale_change?: number;
+  background_translation?: { x: number; y: number };
+  movement_direction?: string;
+  subject_path: PathPoint[];
+  camera_path: PathPoint[];
+  provenance: Record<string, unknown>;
+  warnings: string[];
 }
 
 export interface MotionCoaching {

@@ -35,6 +35,7 @@ from app.analysis_tasks.schemas import (
 )
 from app.gaussian.schemas import GaussianDataMode
 from app.vision.subject_tracking import MIN_ROI_SIDE_PIXELS, SubjectTrackingRuntimeError, TrackerUnavailableError, track_subject_frames
+from app.vision.motion_analysis import analyze_cpu_motion
 
 
 class RoiSubmissionConflictError(RuntimeError):
@@ -301,6 +302,82 @@ class AnalysisTaskService:
                 progress=95,
                 warnings=result.warnings,
             )
+            if result.status == "tracking_completed":
+                task = self.repository.transition(
+                    analysis_id,
+                    status=TaskStatus.RUNNING,
+                    stage=TaskStage.ANALYZING_MOTION,
+                    progress=95,
+                    warnings=result.warnings,
+                )
+
+                def report_motion(processed: int, total: int) -> None:
+                    nonlocal task
+                    progress = 95 + int(4 * processed / max(total, 1))
+                    task = self.repository.transition(
+                        analysis_id,
+                        status=TaskStatus.RUNNING,
+                        stage=TaskStage.ANALYZING_MOTION,
+                        progress=progress,
+                    )
+
+                motion = analyze_cpu_motion(
+                    frame_paths,
+                    result.roi_track,
+                    result.tracking_summary,
+                    report_motion,
+                )
+                processing_status = "motion_analysis_completed" if motion.status == "ready" else "analysis_unavailable"
+                preprocessing["processing_status"] = processing_status
+                preprocessing["provenance"]["opencv_motion_analysis_performed"] = True
+                preprocessing["warnings"] = motion.warnings
+                updated.outputs["video_preprocessing"] = preprocessing
+                updated.outputs.update({
+                    "motion_analysis": motion.motion_analysis,
+                    "subject_path": motion.subject_path,
+                    "camera_path": motion.camera_path,
+                    "processing_status": processing_status,
+                    "motion_analysis_provenance": motion.provenance,
+                })
+                for output_name in (
+                    "composition_target", "subject_scale_change", "movement_direction",
+                    "speed_and_rhythm", "motion_signals",
+                ):
+                    if output_name in motion.motion_analysis:
+                        updated.outputs[output_name] = motion.motion_analysis[output_name]
+                updated.result_status = ResultStatus.READY if motion.status == "ready" else ResultStatus.PARTIAL
+                updated.warnings = motion.warnings
+                updated.errors = motion.errors
+                updated.generated_at = utc_now()
+                self.repository.save_result(updated)
+                task = self.repository.transition(
+                    analysis_id,
+                    status=TaskStatus.RUNNING,
+                    stage=TaskStage.MOTION_ANALYSIS_COMPLETED,
+                    progress=99,
+                    warnings=motion.warnings,
+                )
+            else:
+                motion = analyze_cpu_motion(frame_paths, result.roi_track, result.tracking_summary)
+                combined_warnings = list(dict.fromkeys([*result.warnings, *motion.warnings]))
+                updated.outputs.update({
+                    "motion_analysis": motion.motion_analysis,
+                    "subject_path": motion.subject_path,
+                    "camera_path": motion.camera_path,
+                    "motion_analysis_provenance": motion.provenance,
+                })
+                updated.result_status = ResultStatus.PARTIAL
+                updated.warnings = combined_warnings
+                updated.errors = motion.errors
+                updated.generated_at = utc_now()
+                self.repository.save_result(updated)
+                task = self.repository.transition(
+                    analysis_id,
+                    status=TaskStatus.RUNNING,
+                    stage=TaskStage.MOTION_ANALYSIS_COMPLETED,
+                    progress=99,
+                    warnings=combined_warnings,
+                )
             return self.repository.transition(
                 analysis_id,
                 status=TaskStatus.SUCCEEDED,
@@ -308,7 +385,7 @@ class AnalysisTaskService:
                 progress=100,
                 result_status=updated.result_status,
                 result_manifest=f"/processed/tasks/{analysis_id}/result.json",
-                warnings=result.warnings,
+                warnings=updated.warnings,
             )
         except TrackerUnavailableError as exc:
             error = AnalysisTaskError(
@@ -343,12 +420,13 @@ class AnalysisTaskService:
                 error=error,
             )
         except Exception:
+            motion_stage = task.stage in (TaskStage.ANALYZING_MOTION, TaskStage.MOTION_ANALYSIS_COMPLETED)
             error = AnalysisTaskError(
-                code=TaskErrorCode.TRACKING_FAILED,
-                message="CPU 主体跟踪执行失败。",
+                code=TaskErrorCode.MOTION_ANALYSIS_FAILED if motion_stage else TaskErrorCode.TRACKING_FAILED,
+                message="CPU 运镜分析执行失败。" if motion_stage else "CPU 主体跟踪执行失败。",
                 stage=task.stage,
                 retryable=False,
-                details={"reason": "unexpected_tracking_failure"},
+                details={"reason": "unexpected_motion_analysis_failure" if motion_stage else "unexpected_tracking_failure"},
             )
             return self.repository.transition(
                 analysis_id,

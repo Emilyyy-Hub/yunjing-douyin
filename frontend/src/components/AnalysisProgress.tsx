@@ -24,6 +24,8 @@ const STAGE_LABELS: Record<string, string> = {
   validating_roi: "正在校验用户选择的主体 ROI",
   tracking_subject: "正在使用 OpenCV CPU Tracker 逐帧跟踪主体",
   tracking_completed: "二维主体 ROI 跟踪完成",
+  analyzing_motion: "正在使用 OpenCV 估计背景运动并进行 CPU 规则分类",
+  motion_analysis_completed: "CPU 二维运镜分析完成",
   analyzing_camera: "正在分析相机数据",
   validating_scene_package: "正在验证场景数据",
   converting_coordinates: "正在转换可视化坐标",

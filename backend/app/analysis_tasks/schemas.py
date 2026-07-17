@@ -40,6 +40,8 @@ class TaskStage(str, Enum):
     VALIDATING_ROI = "validating_roi"
     TRACKING_SUBJECT = "tracking_subject"
     TRACKING_COMPLETED = "tracking_completed"
+    ANALYZING_MOTION = "analyzing_motion"
+    MOTION_ANALYSIS_COMPLETED = "motion_analysis_completed"
     ANALYZING_CAMERA = "analyzing_camera"
     VALIDATING_SCENE_PACKAGE = "validating_scene_package"
     CONVERTING_COORDINATES = "converting_coordinates"
@@ -80,6 +82,7 @@ class TaskErrorCode(str, Enum):
     ROI_CONFLICT = "roi_conflict"
     TRACKER_UNAVAILABLE = "tracker_unavailable"
     TRACKING_FAILED = "tracking_failed"
+    MOTION_ANALYSIS_FAILED = "motion_analysis_failed"
 
 
 class AnalysisTaskError(BaseModel):

@@ -6,6 +6,10 @@ import type { PathPoint } from "../types/analysis";
 interface MotionScene3DProps {
   subjectPath: PathPoint[];
   cameraPath: PathPoint[];
+  title?: string;
+  hint?: string;
+  subjectLabel?: string;
+  cameraLabel?: string;
 }
 
 type Speed = 0.5 | 1 | 2;
@@ -23,7 +27,9 @@ function makeLine(path: PathPoint[], color: number) {
 function makeArrow(path: PathPoint[], color: number) {
   const from = toVector(path[path.length - 2]);
   const to = toVector(path[path.length - 1]);
-  const direction = to.clone().sub(from).normalize();
+  const direction = to.clone().sub(from);
+  if (direction.lengthSq() < 1e-12) return new THREE.Group();
+  direction.normalize();
   return new THREE.ArrowHelper(direction, from, 0.75, color, 0.24, 0.14);
 }
 
@@ -47,7 +53,14 @@ function samplePath(path: PathPoint[], elapsed: number) {
   return toVector(path[path.length - 1]);
 }
 
-export function MotionScene3D({ subjectPath, cameraPath }: MotionScene3DProps) {
+export function MotionScene3D({
+  subjectPath,
+  cameraPath,
+  title = "三维路线演示",
+  hint = "拖动场景可旋转查看，路线来自 Mock 数据文件。",
+  subjectLabel = "人物路线",
+  cameraLabel = "摄影机路线",
+}: MotionScene3DProps) {
   const mountRef = React.useRef<HTMLDivElement | null>(null);
   const subjectMeshRef = React.useRef<THREE.Mesh | null>(null);
   const cameraRigRef = React.useRef<THREE.Group | null>(null);
@@ -177,8 +190,8 @@ export function MotionScene3D({ subjectPath, cameraPath }: MotionScene3DProps) {
     <div className="panel scene-panel">
       <div className="scene-header">
         <div>
-          <div className="section-title">三维路线演示</div>
-          <p className="hint">拖动场景可旋转查看，路线来自 Mock 数据文件。</p>
+          <div className="section-title">{title}</div>
+          <p className="hint">{hint}</p>
         </div>
         <div className="scene-controls">
           <button type="button" className="secondary-button" onClick={playing ? pause : play}>
@@ -201,8 +214,8 @@ export function MotionScene3D({ subjectPath, cameraPath }: MotionScene3DProps) {
       </div>
       <div ref={mountRef} className="scene-canvas" />
       <div className="legend">
-        <span><i className="legend-subject" />人物路线</span>
-        <span><i className="legend-camera" />摄影机路线</span>
+        <span><i className="legend-subject" />{subjectLabel}</span>
+        <span><i className="legend-camera" />{cameraLabel}</span>
       </div>
     </div>
   );

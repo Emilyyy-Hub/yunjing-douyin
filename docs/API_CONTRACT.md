@@ -276,6 +276,8 @@ GET /api/analyze/{analysis_id}
 - `validating_roi`
 - `tracking_subject`
 - `tracking_completed`
+- `analyzing_motion`
+- `motion_analysis_completed`
 - `analyzing_camera`
 - `validating_scene_package`
 - `converting_coordinates`
@@ -344,11 +346,15 @@ GET /api/analyze/{analysis_id}/result
 }
 ```
 
-错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted`、`internal_error`、`video_not_found`、`video_invalid`、`clip_invalid`、`ffmpeg_unavailable`、`ffprobe_unavailable`、`clipping_failed`、`frame_extraction_failed`、`output_unavailable`、`roi_invalid`、`roi_conflict`、`tracker_unavailable` 和 `tracking_failed`。
+错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted`、`internal_error`、`video_not_found`、`video_invalid`、`clip_invalid`、`ffmpeg_unavailable`、`ffprobe_unavailable`、`clipping_failed`、`frame_extraction_failed`、`output_unavailable`、`roi_invalid`、`roi_conflict`、`tracker_unavailable`、`tracking_failed` 和 `motion_analysis_failed`。
 
 用户 CPU 预处理成功后返回 `awaiting_input/awaiting_roi`、`progress=50`，`outputs.video_preprocessing.processing_status` 为 `awaiting_roi`，结果接口此时可读取真实首帧。该输出至少包含：`video_id`、安全的 `source_video` URL、`selected_clip`、`video_metadata`、`extracted_frames`、`first_frame`、`frame_count`、`provenance`、`warnings` 和 `errors`。裁剪视频与每一帧同时作为 `/processed/tasks/{analysis_id}/preprocessing/...` Artifact 记录。ROI 跟踪完成后 manifest 增加 `selected_roi`、`roi_track`、`tracking_summary`、`processing_status` 和 `tracking_provenance`。每个轨迹样本含 `frame_index`、单调 `timestamp`、归一化 `bbox` 或 `null`，以及 `tracked/lost/invalid` 状态；不提供伪造 confidence。
 
 `tracking_summary` 包含真实总帧数、跟踪帧数、丢失帧数、`tracking_coverage=tracked_frame_count/total_frame_count`、最长连续丢失、Tracker 名称和 OpenCV 版本。覆盖率低于 `0.70` 时 `processing_status=analysis_unavailable`、`reason_code=insufficient_tracking_coverage`，不得提供给后续运镜分析。
+
+跟踪门槛通过后，同一任务进入 `analyzing_motion`。结果 manifest 增加 `motion_analysis`、`subject_path`、`camera_path`、`motion_analysis_provenance`，并以 `motion_analysis_completed` 或 `analysis_unavailable` 结束。`motion_analysis.motion_type` 仅允许 `push_in / pull_out / lateral_follow / static_camera / unavailable`；`confidence` 是规则信号一致度，不是机器学习概率。背景运动使用主体扩展遮罩外的 Shi-Tomasi 特征、PyrLK 光流和 RANSAC 二维相似变换，记录平移、尺度、旋转、inlier 与残差抖动信号。短缺口最多插值 2 帧，长缺口不补造轨迹。
+
+`subject_path` 是归一化二维 ROI 中心轨迹；`camera_path` 是背景累计二维全局变换的反向教学估计。为了复用现有 Viewer，路径 `z` 仅承载 ROI 面积/全局尺度的显示代理，绝不表示深度。provenance 必须包含 `source=user_video`、`analysis_method=cpu_opencv_rule_based_motion_analysis`、`roi_method=cpu_opencv_tracker`、具体 `background_motion_method`、`camera_path_is_estimated_2d=true`，并将 `is_mock/is_vggt/is_3dgs` 全部标为 `false`。信号不足、背景特征不足、全局运动不稳定或规则歧义时必须返回 `analysis_unavailable`，不得强行分类或回退 Mock。
 
 ## 5.2 Executor 与持久化边界
 
@@ -356,6 +362,7 @@ GET /api/analyze/{analysis_id}/result
 - Public Sample Executor 在没有合法配置时以 `sample_unavailable` 失败，不生成虚假 URL；
 - User CPU Preprocessing Executor 真实读取当前上传视频并执行 FFprobe、FFmpeg 裁剪和抽帧；它不执行 ROI 跟踪、运镜分析或 GPU 工作，也不回退 Mock；
 - ROI 延续阶段复用仓库已有 OpenCV MIL CPU Tracker；运行时同时检查 legacy MIL、CSRT/legacy CSRT 和 KCF/legacy KCF 兼容入口，不使用 GPU 或模型权重；
+- CPU 运镜分析复用真实帧和真实 ROI 轨迹，通过背景稀疏光流、RANSAC 全局二维变换与可审计规则生成四类基础分类和二维估计路线；不调用三维相机适配器，不生成教学或评分；
 - `offline_real_sample` 的延期 GPU Executor 仍以 `runtime_unavailable` 失败；
 - 任务保存在 `backend/processed/tasks/{analysis_id}/task.json`；结果保存在同目录的 `result.json`；
 - JSON 使用同目录临时文件后原子替换，后端重启后仍可读取；遗留 `running` 任务恢复为 `failed/task_interrupted`。

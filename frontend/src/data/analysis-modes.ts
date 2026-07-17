@@ -36,9 +36,9 @@ export const ANALYSIS_MODES: readonly AnalysisModeDefinition[] = [
   {
     value: "user_video_real",
     label: "用户 CPU 分析模式",
-    badge: "真实视频预处理",
-    description: "真实裁剪当前上传视频并抽取帧序列，本阶段完成后等待 ROI 初始化。",
-    sourceDescription: "使用当前上传视频执行真实 FFmpeg 预处理；尚未执行 ROI 跟踪或 OpenCV 运镜分析。",
+    badge: "真实 CPU 二维分析",
+    description: "真实处理上传视频，使用用户 ROI、OpenCV 跟踪和可审计规则分析基础运镜。",
+    sourceDescription: "使用当前上传视频、用户 ROI 与 CPU OpenCV 二维信号；不是 VGGT、3DGS 或真实三维位姿恢复。",
     isRealInference: false,
     isRealTraining: false,
   },
@@ -76,7 +76,7 @@ export function buildAnalysisTaskRequest(input: TaskRequestInput): CreateAnalysi
       start_time: input.startTime,
       end_time: input.endTime,
       data_mode: input.mode,
-      requested_outputs: ["video_preprocessing"],
+      requested_outputs: ["video_preprocessing", "motion_analysis", "subject_path", "camera_path"],
     };
   }
   if (!input.roi) throw new Error("请在视频画面上拖拽框选人物或主体。");
