@@ -141,34 +141,70 @@ VGGT、COLMAP、Scene Package、3DGS 和 Gaussian 位于远期实验路线（Def
 
 ## 安装、启动与测试
 
-仓库已定义以下依赖和脚本，但本轮仅更新文档，没有重新安装依赖、启动服务或执行完整测试。因此当前环境的可复现命令统一标记为：**待环境修复阶段验证**。
+以下基线已于 2026-07-17 在 Windows、Python 3.12.13、Node.js 24.15.0 和 npm 11.12.1 环境验证。系统 PATH 中的裸 `python`、`ffmpeg`、`ffprobe` 当前不可用，因此命令使用项目虚拟环境的 Python；视频处理代码会依次检查环境变量、PATH 和 `backend/.ffmpeg/bin`。
 
 ### 后端依赖
 
-依赖文件为 `backend/requirements.txt`。仓库中存在 `backend/.venv` 和 `backend/.ffmpeg/bin`，但不应把本机目录状态当作跨机器可复现安装说明。
+依赖文件为 `backend/requirements.txt`，运行依赖使用精确版本。当前测试使用 Python 标准库 `unittest`，不需要 pytest。
 
-计划在环境修复阶段验证：
+仓库不提交 `.venv`。当前虚拟环境已存在时，在项目根目录执行：
 
 ```powershell
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+backend\.venv\Scripts\python.exe -m pip check
 ```
+
+如果虚拟环境不存在，应先安装 Python 3.12 并按本机 Python Launcher 的实际路径创建 `backend/.venv`；该全新机器步骤未在本轮重复执行，不应假设裸 `python` 命令可用。
+
+启动后端：
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8011
+```
+
+健康检查地址为 `http://127.0.0.1:8011/api/health`。当前 Windows 环境拒绝绑定 8000，且该端口没有监听进程或系统排除记录，因此本地基线统一使用已验证的 8011；前端 Vite 代理也使用该端口。
+
+`backend/.ffmpeg` 是本机忽略目录，不随 Git 分发。当前机器的 FFmpeg/FFprobe 8.1.2 已验证可调用；新机器如果没有 FFmpeg，不得由开发任务自动下载二进制文件，应由用户在 Windows 手动安装可信发行版，然后选择一种配置方式：
+
+- 将 `ffmpeg.exe` 和 `ffprobe.exe` 加入 PATH；
+- 设置 `FFMPEG_BINARY` 与 `FFPROBE_BINARY` 为两个可执行文件的绝对路径；
+- 或由用户手动放入 `backend/.ffmpeg/bin/`。
+
+安装后分别运行 `ffmpeg -version`、`ffprobe -version`，或直接运行所配置的绝对路径确认版本。
 
 ### 前端脚本
 
-`frontend/package.json` 实际定义：
+仓库使用 `package-lock.json` 锁定前端依赖。安装和验证：
 
 ```powershell
-npm.cmd run dev
+cd frontend
+npm.cmd ci --cache .\vite-cache\npm --prefer-offline --no-audit --no-fund
+npm.cmd run typecheck
+npm.cmd test
 npm.cmd run build
-npm.cmd run preview
+npm.cmd run dev
 ```
 
-应在 `frontend` 目录运行。完整安装、启动和生产构建仍待环境修复阶段验证。
+`typecheck` 使用完整的 `tsc --noEmit`，没有关闭 TypeScript 检查。生产构建同样先执行 `tsc --noEmit`，再使用 Vite `--configLoader runner`，避免生成 `tsconfig.tsbuildinfo` 或写入 `node_modules/.vite-temp`。`vite-cache/`、`dist/` 和 `node_modules/` 均已被 Git 忽略。
 
 ### 测试
 
-仓库存在后端和前端测试文件，但后端 requirements 未声明 pytest，前端 `package.json` 也未定义 `test` script。统一测试命令尚未形成，待环境修复阶段验证；README 不声明当前全部测试通过。
+后端完整测试：
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+前端现有测试由 `frontend/scripts/run-tests.mjs` 使用已锁定的 esbuild 打包到操作系统临时目录后逐个执行，结束时删除临时输出：
+
+```powershell
+cd frontend
+npm.cmd test
+```
+
+本轮实际结果：后端 93 项测试通过；前端 6 个测试文件通过；TypeScript 检查通过；生产构建通过。Vite 仍报告主 chunk 超过 500kB 的非阻断警告。该结果只证明当前测试覆盖范围通过，不代表目标视频 CPU 运镜分类已经实现。
 
 ## 文档索引
 
