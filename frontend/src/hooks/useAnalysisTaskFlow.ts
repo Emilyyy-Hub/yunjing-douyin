@@ -6,12 +6,14 @@ import {
   getAnalysisResult,
   getSavedAnalysisId,
   pollAnalysisTask,
+  submitSubjectRoi,
 } from "../api/client";
 import type {
   AnalysisResultManifest,
   AnalysisTaskError,
   AnalysisTaskStatusResponse,
   CreateAnalysisTaskRequest,
+  SubmitSubjectRoiRequest,
 } from "../types/analysis";
 
 interface FlowState {
@@ -62,7 +64,7 @@ export function useAnalysisTaskFlow() {
         onUpdate: (update) => setState((current) => ({ ...current, task: update, restored, polling: true })),
       });
       if (controller.signal.aborted) return;
-      if (task.status === "succeeded") {
+      if (task.status === "succeeded" || task.status === "awaiting_input") {
         try {
           const result = await getAnalysisResult(analysisId, controller.signal);
           if (!controller.signal.aborted) {
@@ -117,7 +119,24 @@ export function useAnalysisTaskFlow() {
     setState(INITIAL_STATE);
   }, [stop]);
 
+  const submitRoi = React.useCallback(async (analysisId: string, request: SubmitSubjectRoiRequest) => {
+    stop();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setState((current) => ({ ...current, requestError: null, message: "", polling: true }));
+    try {
+      const task = await submitSubjectRoi(analysisId, request, controller.signal);
+      if (controller.signal.aborted) return;
+      setState((current) => ({ ...current, task, result: null, polling: true }));
+      await queryUntilTerminal(analysisId, false);
+    } catch (error) {
+      if (!isAbort(error)) setState((current) => ({ ...current, ...apiError(error), polling: false }));
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null;
+    }
+  }, [queryUntilTerminal, stop]);
+
   React.useEffect(() => () => stop(), [stop]);
 
-  return { ...state, start, resume, retryQuery: () => state.task && queryUntilTerminal(state.task.analysis_id, state.restored), reset, stop };
+  return { ...state, start, resume, submitRoi, retryQuery: () => state.task && queryUntilTerminal(state.task.analysis_id, state.restored), reset, stop };
 }

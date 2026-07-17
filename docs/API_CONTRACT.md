@@ -8,7 +8,7 @@
 - 时间单位统一为秒。
 - ROI 坐标统一为 0～1 比例坐标。
 - 路线坐标为教学用相对坐标，不是真实世界米制测量结果。
-- 持久化任务状态使用 `pending`、`running`、`succeeded`、`failed`、`cancelled`。
+- 持久化任务状态使用 `pending`、`running`、`awaiting_input`、`succeeded`、`failed`、`cancelled`；`awaiting_input` 表示任务安全暂停等待用户 ROI，不是计时器模拟进度。
 - 前端已有 `processing/completed/failed` 类型只用于旧 Mock 展示模型，不代表持久化任务状态。
 - 任务 API 错误统一包含 `code`、`message`、`stage`、`retryable` 和可选的安全 `details`；不得返回绝对路径、堆栈或系统敏感信息。
 
@@ -31,6 +31,8 @@
 - `y`：矩形左上角纵向比例，范围 0～1；
 - `width`：矩形宽度比例，范围 0～1；
 - `height`：矩形高度比例，范围 0～1。
+
+用户 CPU 主体 ROI 提交还必须绑定 `video_id`、`frame_index=0` 和 `coordinate_space=normalized_top_left`；`analysis_id` 位于接口路径中。后端按当前任务真实首帧尺寸转换为像素框，像素宽高至少为 8。
 
 ### 2.2 PathPoint
 
@@ -200,6 +202,26 @@ HTTP `202 Accepted`
 
 用户 CPU 预处理使用 `data_mode=user_video_real`、`requested_outputs=["video_preprocessing"]`，并必须提供 `video_id`、`start_time` 和 `end_time`。本阶段不要求 ROI；ROI 将在真实首帧生成后进入下一阶段初始化。
 
+### 4.1 提交用户主体 ROI 并继续原任务
+
+```http
+POST /api/analyze/{analysis_id}/roi
+```
+
+```json
+{
+  "video_id": "video_0123456789ab",
+  "frame_index": 0,
+  "coordinate_space": "normalized_top_left",
+  "x": 0.32,
+  "y": 0.18,
+  "width": 0.24,
+  "height": 0.65
+}
+```
+
+仅 `user_video_real` 的 `motion_analysis` 任务可在 `awaiting_input/awaiting_roi` 提交。`analysis_id`、`video_id`、首帧和预处理 Artifact 必须互相匹配。首次合法提交返回 HTTP 202 并沿同一 `analysis_id` 进入 `validating_roi`；重复或并发提交返回 HTTP 409 `roi_conflict`，非法绑定或尺寸返回 HTTP 422 `roi_invalid`。
+
 练习评分复用同一路由，但使用以下绑定，不得同时传 `video_id` 或 `scene_id`：
 
 ```json
@@ -251,6 +273,9 @@ GET /api/analyze/{analysis_id}
 - `clipping_video`
 - `extracting_frames`
 - `awaiting_roi`
+- `validating_roi`
+- `tracking_subject`
+- `tracking_completed`
 - `analyzing_camera`
 - `validating_scene_package`
 - `converting_coordinates`
@@ -319,15 +344,18 @@ GET /api/analyze/{analysis_id}/result
 }
 ```
 
-错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted`、`internal_error`、`video_not_found`、`video_invalid`、`clip_invalid`、`ffmpeg_unavailable`、`ffprobe_unavailable`、`clipping_failed`、`frame_extraction_failed` 和 `output_unavailable`。
+错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted`、`internal_error`、`video_not_found`、`video_invalid`、`clip_invalid`、`ffmpeg_unavailable`、`ffprobe_unavailable`、`clipping_failed`、`frame_extraction_failed`、`output_unavailable`、`roi_invalid`、`roi_conflict`、`tracker_unavailable` 和 `tracking_failed`。
 
-用户 CPU 预处理成功时，任务沿用现有终态模型返回 `succeeded/completed`，`outputs.video_preprocessing.processing_status` 为 `awaiting_roi`。该输出至少包含：`video_id`、安全的 `source_video` URL、`selected_clip`、`video_metadata`、`extracted_frames`、`first_frame`、`frame_count`、`provenance`、`warnings` 和 `errors`。裁剪视频与每一帧同时作为 `/processed/tasks/{analysis_id}/preprocessing/...` Artifact 记录。
+用户 CPU 预处理成功后返回 `awaiting_input/awaiting_roi`、`progress=50`，`outputs.video_preprocessing.processing_status` 为 `awaiting_roi`，结果接口此时可读取真实首帧。该输出至少包含：`video_id`、安全的 `source_video` URL、`selected_clip`、`video_metadata`、`extracted_frames`、`first_frame`、`frame_count`、`provenance`、`warnings` 和 `errors`。裁剪视频与每一帧同时作为 `/processed/tasks/{analysis_id}/preprocessing/...` Artifact 记录。ROI 跟踪完成后 manifest 增加 `selected_roi`、`roi_track`、`tracking_summary`、`processing_status` 和 `tracking_provenance`。每个轨迹样本含 `frame_index`、单调 `timestamp`、归一化 `bbox` 或 `null`，以及 `tracked/lost/invalid` 状态；不提供伪造 confidence。
+
+`tracking_summary` 包含真实总帧数、跟踪帧数、丢失帧数、`tracking_coverage=tracked_frame_count/total_frame_count`、最长连续丢失、Tracker 名称和 OpenCV 版本。覆盖率低于 `0.70` 时 `processing_status=analysis_unavailable`、`reason_code=insufficient_tracking_coverage`，不得提供给后续运镜分析。
 
 ## 5.2 Executor 与持久化边界
 
 - Mock Executor 只生成明确标记为 `mock` 的教学结果，所有真实推理/训练标识均为 `false`；
 - Public Sample Executor 在没有合法配置时以 `sample_unavailable` 失败，不生成虚假 URL；
 - User CPU Preprocessing Executor 真实读取当前上传视频并执行 FFprobe、FFmpeg 裁剪和抽帧；它不执行 ROI 跟踪、运镜分析或 GPU 工作，也不回退 Mock；
+- ROI 延续阶段复用仓库已有 OpenCV MIL CPU Tracker；运行时同时检查 legacy MIL、CSRT/legacy CSRT 和 KCF/legacy KCF 兼容入口，不使用 GPU 或模型权重；
 - `offline_real_sample` 的延期 GPU Executor 仍以 `runtime_unavailable` 失败；
 - 任务保存在 `backend/processed/tasks/{analysis_id}/task.json`；结果保存在同目录的 `result.json`；
 - JSON 使用同目录临时文件后原子替换，后端重启后仍可读取；遗留 `running` 任务恢复为 `failed/task_interrupted`。
@@ -336,6 +364,7 @@ GET /api/analyze/{analysis_id}/result
 
 - 前端的 Mock、公开样例和用户真实模式分别发送 `mock`、`public_sample` 和 `user_video_real`；
 - 前端保存当前 `analysis_id`，刷新后只调用状态与结果查询接口，不重复创建任务；
+- `awaiting_input` 会停止轮询并加载首帧结果；ROI 提交后恢复轮询，刷新时可从任务状态恢复已持久化 ROI；
 - `progress`、`stage`、`status`、警告和结构化错误均直接采用后端响应，不使用本地定时器伪造进度；
 - `succeeded`、`failed` 或 `cancelled` 后停止轮询，页面卸载时取消进行中的请求与轮询；
 - Camera Motion Viewer 只消费已校验的 `outputs.analysis_result`；Gaussian Viewer 只消费 `ready` artifact 与有效 manifest URL 一致的资源；

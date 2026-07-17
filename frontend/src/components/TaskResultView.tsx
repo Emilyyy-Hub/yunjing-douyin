@@ -1,7 +1,7 @@
 import { getAnalysisMode } from "../data/analysis-modes";
-import { extractCameraMotionResult, extractGaussianResult, extractMotionCoaching, extractVideoPreprocessing } from "../data/task-results";
+import { extractCameraMotionResult, extractGaussianResult, extractMotionCoaching, extractSubjectTracking, extractVideoPreprocessing } from "../data/task-results";
 import { GaussianSplatViewer } from "../gaussian-viewer/GaussianSplatViewer";
-import type { AnalysisResultManifest, FrontendAnalysisDataMode } from "../types/analysis";
+import type { AnalysisResultManifest, FrontendAnalysisDataMode, SubmitSubjectRoiRequest } from "../types/analysis";
 import { AnalysisResult } from "./AnalysisResult";
 import { MotionCoachingCard } from "./MotionCoachingCard";
 import { PracticeScoringPanel } from "./PracticeScoringPanel";
@@ -9,10 +9,12 @@ import { VideoPreprocessingResult } from "./VideoPreprocessingResult";
 
 interface TaskResultViewProps {
   manifest: AnalysisResultManifest;
+  roiError?: string;
+  onSubmitRoi?: (analysisId: string, request: SubmitSubjectRoiRequest) => Promise<void>;
   onReset: () => void;
 }
 
-export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
+export function TaskResultView({ manifest, roiError = "", onSubmitRoi = async () => undefined, onReset }: TaskResultViewProps) {
   const displayMode: FrontendAnalysisDataMode = manifest.data_mode === "offline_real_sample"
     ? "user_video_real"
     : manifest.data_mode;
@@ -21,6 +23,7 @@ export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
   const gaussianManifest = extractGaussianResult(manifest);
   const coaching = extractMotionCoaching(manifest);
   const preprocessing = extractVideoPreprocessing(manifest);
+  const tracking = extractSubjectTracking(manifest);
 
   return (
     <section className="task-result">
@@ -46,7 +49,7 @@ export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
       </div>
 
       {preprocessing ? (
-        <VideoPreprocessingResult result={preprocessing} onReset={onReset} />
+        <VideoPreprocessingResult result={preprocessing} analysisId={manifest.analysis_id} tracking={tracking} submitError={roiError} onSubmitRoi={onSubmitRoi} onReset={onReset} />
       ) : motionResult ? (
         <>
           <AnalysisResult

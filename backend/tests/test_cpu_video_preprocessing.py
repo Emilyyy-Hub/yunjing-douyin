@@ -82,7 +82,9 @@ class CpuVideoPreprocessingTests(unittest.TestCase):
         with patch.object(self.repository, "transition", wraps=self.repository.transition) as transitions:
             completed = self.service.execute(task.analysis_id)
 
-        self.assertEqual(completed.status, TaskStatus.SUCCEEDED)
+        self.assertEqual(completed.status, TaskStatus.AWAITING_INPUT)
+        self.assertEqual(completed.stage, TaskStage.AWAITING_ROI)
+        self.assertEqual(completed.progress, 50)
         self.assertEqual(completed.result_status, ResultStatus.READY)
         result = self.service.get_result(task.analysis_id)
         preprocessing = result.outputs["video_preprocessing"]
@@ -109,12 +111,11 @@ class CpuVideoPreprocessingTests(unittest.TestCase):
                 TaskStage.CLIPPING_VIDEO,
                 TaskStage.EXTRACTING_FRAMES,
                 TaskStage.AWAITING_ROI,
-                TaskStage.COMPLETED,
             ],
         )
         persisted = AnalysisTaskRepository(self.processed_dir).get(task.analysis_id)
         restored_result = AnalysisTaskRepository(self.processed_dir).get_result(task.analysis_id)
-        self.assertEqual(persisted.status, TaskStatus.SUCCEEDED)
+        self.assertEqual(persisted.status, TaskStatus.AWAITING_INPUT)
         self.assertEqual(restored_result.outputs["video_preprocessing"]["frame_count"], preprocessing["frame_count"])
 
         payload = result.model_dump_json()

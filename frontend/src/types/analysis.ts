@@ -59,7 +59,7 @@ export interface VideoUploadResponse {
   preview_url: string;
 }
 
-export type AnalysisTaskStatus = "pending" | "running" | "succeeded" | "failed" | "cancelled";
+export type AnalysisTaskStatus = "pending" | "running" | "awaiting_input" | "succeeded" | "failed" | "cancelled";
 export type AnalysisTaskType = "motion_analysis" | "practice_scoring";
 
 export type AnalysisTaskStage =
@@ -70,6 +70,9 @@ export type AnalysisTaskStage =
   | "clipping_video"
   | "extracting_frames"
   | "awaiting_roi"
+  | "validating_roi"
+  | "tracking_subject"
+  | "tracking_completed"
   | "analyzing_camera"
   | "validating_scene_package"
   | "converting_coordinates"
@@ -98,7 +101,11 @@ export type AnalysisTaskErrorCode =
   | "ffprobe_unavailable"
   | "clipping_failed"
   | "frame_extraction_failed"
-  | "output_unavailable";
+  | "output_unavailable"
+  | "roi_invalid"
+  | "roi_conflict"
+  | "tracker_unavailable"
+  | "tracking_failed";
 
 export interface AnalysisTaskError {
   code: AnalysisTaskErrorCode;
@@ -134,6 +141,8 @@ export interface AnalysisTaskStatusResponse {
   progress: number;
   data_mode: AnalysisDataMode;
   task_type?: AnalysisTaskType;
+  video_id?: string | null;
+  roi?: Roi | null;
   result_status: AnalysisResultStatus;
   warnings: string[];
   error: AnalysisTaskError | null;
@@ -177,10 +186,45 @@ export interface VideoPreprocessingResult {
   extracted_frames: string[];
   first_frame: string;
   frame_count: number;
-  processing_status: "awaiting_roi";
+  frame_interval?: number;
+  processing_status: "awaiting_roi" | "tracking_completed" | "analysis_unavailable";
   provenance: Record<string, unknown>;
   warnings: string[];
   errors: Array<Record<string, unknown>>;
+}
+
+export interface SubmitSubjectRoiRequest extends Roi {
+  video_id: string;
+  frame_index: 0;
+  coordinate_space: "normalized_top_left";
+}
+
+export interface RoiTrackSample {
+  frame_index: number;
+  timestamp: number;
+  bbox: Roi | null;
+  tracking_status: "tracked" | "lost" | "invalid";
+}
+
+export interface TrackingSummary {
+  status: "tracking_completed" | "analysis_unavailable";
+  reason_code: "insufficient_tracking_coverage" | null;
+  total_frame_count: number;
+  tracked_frame_count: number;
+  lost_frame_count: number;
+  tracking_coverage: number;
+  minimum_tracking_coverage: number;
+  longest_lost_run: number;
+  tracker_name: string;
+  opencv_version: string;
+}
+
+export interface SubjectTrackingOutput {
+  selected_roi: SubmitSubjectRoiRequest & { analysis_id: string };
+  roi_track: RoiTrackSample[];
+  tracking_summary: TrackingSummary;
+  processing_status: "tracking_completed" | "analysis_unavailable";
+  tracking_provenance: Record<string, unknown>;
 }
 
 export interface MotionCoaching {

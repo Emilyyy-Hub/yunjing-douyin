@@ -4,6 +4,7 @@ import type {
   AnalysisTaskStatusResponse,
   CreateAnalysisTaskRequest,
   CreateAnalysisTaskResponse,
+  SubmitSubjectRoiRequest,
   VideoUploadResponse,
 } from "../types/analysis";
 
@@ -98,6 +99,19 @@ export function getAnalysisResult(analysisId: string, signal?: AbortSignal): Pro
   return requestJson<AnalysisResultManifest>(`/api/analyze/${encodeURIComponent(analysisId)}/result`, { signal });
 }
 
+export function submitSubjectRoi(
+  analysisId: string,
+  request: SubmitSubjectRoiRequest,
+  signal?: AbortSignal,
+): Promise<AnalysisTaskStatusResponse> {
+  return requestJson<AnalysisTaskStatusResponse>(`/api/analyze/${encodeURIComponent(analysisId)}/roi`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+}
+
 export interface PollAnalysisTaskOptions {
   intervalMs?: number;
   timeoutMs?: number;
@@ -135,7 +149,7 @@ export async function pollAnalysisTask(
     const task = await getAnalysisTask(analysisId, options.signal);
     if (options.signal?.aborted) throw new DOMException("轮询已取消。", "AbortError");
     options.onUpdate?.(task);
-    if (["succeeded", "failed", "cancelled"].includes(task.status)) return task;
+    if (["awaiting_input", "succeeded", "failed", "cancelled"].includes(task.status)) return task;
     if (Date.now() - startedAt >= timeoutMs) throw new AnalysisApiError("任务状态轮询超时。", null);
     await wait(intervalMs, options.signal);
   }

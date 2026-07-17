@@ -7,10 +7,11 @@ from app.analysis_tasks.schemas import (
     AnalysisTaskStatusResponse,
     CreateAnalysisTaskRequest,
     CreateAnalysisTaskResponse,
+    SubmitSubjectRoiRequest,
     TaskErrorCode,
     TaskStage,
 )
-from app.analysis_tasks.service import build_default_task_service
+from app.analysis_tasks.service import RoiSubmissionConflictError, RoiSubmissionValidationError, build_default_task_service
 
 
 router = APIRouter(prefix="/api/analyze", tags=["analysis"])
@@ -73,3 +74,37 @@ def get_analysis_result(analysis_id: str) -> AnalysisResultManifest:
                 retryable=True,
             ),
         ) from exc
+
+
+@router.post("/{analysis_id}/roi", response_model=AnalysisTaskStatusResponse, status_code=status.HTTP_202_ACCEPTED)
+def submit_subject_roi(
+    analysis_id: str,
+    request: SubmitSubjectRoiRequest,
+    background_tasks: BackgroundTasks,
+) -> AnalysisTaskStatusResponse:
+    try:
+        task = task_service.submit_roi(analysis_id, request)
+    except (TaskNotFoundError, TaskPathError) as exc:
+        raise _not_found() from exc
+    except RoiSubmissionConflictError as exc:
+        raise _http_error(
+            status.HTTP_409_CONFLICT,
+            AnalysisTaskError(
+                code=TaskErrorCode.ROI_CONFLICT,
+                message=str(exc),
+                stage=TaskStage.AWAITING_ROI,
+                retryable=False,
+            ),
+        ) from exc
+    except RoiSubmissionValidationError as exc:
+        raise _http_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            AnalysisTaskError(
+                code=TaskErrorCode.ROI_INVALID,
+                message=str(exc),
+                stage=TaskStage.VALIDATING_ROI,
+                retryable=False,
+            ),
+        ) from exc
+    background_tasks.add_task(task_service.track_subject, analysis_id)
+    return AnalysisTaskStatusResponse.from_record(task)

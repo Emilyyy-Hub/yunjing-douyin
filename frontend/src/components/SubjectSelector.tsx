@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { Roi } from "../types/analysis";
+import { displayPointToNormalized, normalizedRoiFromPoints } from "../data/roi-selection";
 
 interface SubjectSelectorProps {
   roi: Roi | null;
@@ -13,20 +14,13 @@ interface DragState {
   currentY: number;
 }
 
-function clamp(value: number) {
-  return Math.min(1, Math.max(0, value));
-}
-
 export function SubjectSelector({ roi, onChange }: SubjectSelectorProps) {
   const [drag, setDrag] = React.useState<DragState | null>(null);
   const overlayRef = React.useRef<HTMLDivElement | null>(null);
 
   function getPoint(event: React.PointerEvent<HTMLDivElement>) {
     const rect = overlayRef.current!.getBoundingClientRect();
-    return {
-      x: clamp((event.clientX - rect.left) / rect.width),
-      y: clamp((event.clientY - rect.top) / rect.height)
-    };
+    return displayPointToNormalized(event.clientX, event.clientY, rect);
   }
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
@@ -46,14 +40,11 @@ export function SubjectSelector({ roi, onChange }: SubjectSelectorProps) {
   function endDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (!drag) return;
     const point = getPoint(event);
-    const x = Math.min(drag.startX, point.x);
-    const y = Math.min(drag.startY, point.y);
-    const width = Math.abs(point.x - drag.startX);
-    const height = Math.abs(point.y - drag.startY);
+    const nextRoi = normalizedRoiFromPoints({ x: drag.startX, y: drag.startY }, point);
     setDrag(null);
 
-    if (width < 0.03 || height < 0.03) return;
-    onChange({ x, y, width, height });
+    if (nextRoi.width < 0.01 || nextRoi.height < 0.01) return;
+    onChange(nextRoi);
   }
 
   const activeRect = drag

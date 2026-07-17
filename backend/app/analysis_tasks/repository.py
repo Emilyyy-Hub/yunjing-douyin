@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -39,7 +40,8 @@ class ResultResourceMissingError(FileNotFoundError):
 TERMINAL_STATUSES = {TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED}
 ALLOWED_TRANSITIONS = {
     TaskStatus.PENDING: {TaskStatus.PENDING, TaskStatus.RUNNING, TaskStatus.FAILED, TaskStatus.CANCELLED},
-    TaskStatus.RUNNING: {TaskStatus.RUNNING, TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED},
+    TaskStatus.RUNNING: {TaskStatus.RUNNING, TaskStatus.AWAITING_INPUT, TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED},
+    TaskStatus.AWAITING_INPUT: {TaskStatus.RUNNING, TaskStatus.FAILED, TaskStatus.CANCELLED},
     TaskStatus.SUCCEEDED: {TaskStatus.SUCCEEDED},
     TaskStatus.FAILED: {TaskStatus.FAILED},
     TaskStatus.CANCELLED: {TaskStatus.CANCELLED},
@@ -57,6 +59,7 @@ class AnalysisTaskRepository:
         if self.processed_root not in self.tasks_root.parents:
             raise TaskPathError("task root must stay inside processed root")
         self.tasks_root.mkdir(parents=True, exist_ok=True)
+        self._continuation_lock = threading.Lock()
 
     def _task_directory(self, analysis_id: str) -> Path:
         if not ANALYSIS_ID_PATTERN.fullmatch(analysis_id):
@@ -109,6 +112,7 @@ class AnalysisTaskRepository:
         result_manifest: str | None = None,
         warnings: list[str] | None = None,
         error: AnalysisTaskError | None = None,
+        roi=None,
         now: datetime | None = None,
     ) -> AnalysisTaskRecord:
         current = self.get(analysis_id)
@@ -133,6 +137,7 @@ class AnalysisTaskRepository:
             result_manifest=result_manifest if result_manifest is not None else current.result_manifest,
             warnings=warnings if warnings is not None else current.warnings,
             error=error,
+            roi=roi if roi is not None else current.roi,
             updated_at=timestamp,
         )
         if status == TaskStatus.RUNNING and current.started_at is None:
@@ -143,6 +148,20 @@ class AnalysisTaskRepository:
         updated = AnalysisTaskRecord.model_validate(payload)
         self._atomic_write(self.task_path(analysis_id), updated.model_dump(mode="json"))
         return updated
+
+    def begin_roi_tracking(self, analysis_id: str, roi) -> AnalysisTaskRecord:
+        """Atomically claim the single allowed ROI continuation for a task."""
+        with self._continuation_lock:
+            current = self.get(analysis_id)
+            if current.status != TaskStatus.AWAITING_INPUT or current.stage != TaskStage.AWAITING_ROI:
+                raise InvalidTaskTransitionError("task is not awaiting an ROI or tracking already started")
+            return self.transition(
+                analysis_id,
+                status=TaskStatus.RUNNING,
+                stage=TaskStage.VALIDATING_ROI,
+                progress=55,
+                roi=roi,
+            )
 
     def save_result(self, manifest: AnalysisResultManifest) -> str:
         task = self.get(manifest.analysis_id)

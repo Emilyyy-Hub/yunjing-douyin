@@ -194,7 +194,7 @@ export default function App() {
         />
       ) : null}
 
-      {taskFlow.result ? <TaskResultView manifest={taskFlow.result} onReset={resetForAnotherAnalysis} /> : null}
+      {taskFlow.result ? <TaskResultView manifest={taskFlow.result} roiError={taskFlow.requestError?.message ?? taskFlow.message} onSubmitRoi={taskFlow.submitRoi} onReset={resetForAnotherAnalysis} /> : null}
     </main>
   );
 }

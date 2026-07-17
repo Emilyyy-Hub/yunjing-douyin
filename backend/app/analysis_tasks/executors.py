@@ -221,7 +221,7 @@ class CpuVideoPreprocessingExecutor(AnalysisExecutor):
                 details={"video_id": video_id, "reason": "upload_missing"},
             ) from exc
 
-        report_progress(TaskStage.PROBING_VIDEO, 30)
+        report_progress(TaskStage.PROBING_VIDEO, 25)
         try:
             metadata = probe_video(video_path)
         except FFmpegNotInstalledError as exc:
@@ -264,7 +264,7 @@ class CpuVideoPreprocessingExecutor(AnalysisExecutor):
                 },
             ) from exc
 
-        report_progress(TaskStage.CLIPPING_VIDEO, 50)
+        report_progress(TaskStage.CLIPPING_VIDEO, 35)
         try:
             temporary_dir, temporary_clip = create_cpu_analysis_clip(
                 video_path,
@@ -298,7 +298,7 @@ class CpuVideoPreprocessingExecutor(AnalysisExecutor):
                 details={"reason": "output_not_writable"},
             ) from exc
 
-        report_progress(TaskStage.EXTRACTING_FRAMES, 75)
+        report_progress(TaskStage.EXTRACTING_FRAMES, 45)
         try:
             clip_path, frame_paths = extract_cpu_analysis_frames(
                 temporary_clip,
@@ -331,7 +331,6 @@ class CpuVideoPreprocessingExecutor(AnalysisExecutor):
                 details={"reason": "output_not_writable"},
             ) from exc
 
-        report_progress(TaskStage.AWAITING_ROI, 90)
         artifact_base = f"/processed/tasks/{task.analysis_id}/preprocessing"
         clip_url = f"{artifact_base}/{clip_path.name}"
         frame_urls = [f"{artifact_base}/frames/{path.name}" for path in frame_paths]
@@ -377,6 +376,7 @@ class CpuVideoPreprocessingExecutor(AnalysisExecutor):
                     "extracted_frames": frame_urls,
                     "first_frame": frame_urls[0],
                     "frame_count": len(frame_urls),
+                    "frame_interval": 0.5,
                     "processing_status": "awaiting_roi",
                     "provenance": {
                         "source": "ffmpeg_user_video_preprocessing",

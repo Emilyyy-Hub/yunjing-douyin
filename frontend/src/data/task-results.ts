@@ -8,6 +8,7 @@ import type {
   PracticeScoring,
   ShotType,
   VideoPreprocessingResult,
+  SubjectTrackingOutput,
 } from "../types/analysis";
 
 const SHOT_TYPES = new Set<ShotType>(["推镜头", "拉镜头", "横移跟拍", "固定机位"]);
@@ -70,7 +71,7 @@ export function extractVideoPreprocessing(manifest: AnalysisResultManifest): Vid
   const result = value as Partial<VideoPreprocessingResult>;
   if (
     typeof result.video_id !== "string"
-    || result.processing_status !== "awaiting_roi"
+    || !["awaiting_roi", "tracking_completed", "analysis_unavailable"].includes(result.processing_status ?? "")
     || typeof result.first_frame !== "string"
     || !result.first_frame.startsWith("/processed/")
     || typeof result.frame_count !== "number"
@@ -81,4 +82,21 @@ export function extractVideoPreprocessing(manifest: AnalysisResultManifest): Vid
     || !result.video_metadata
   ) return null;
   return result as VideoPreprocessingResult;
+}
+
+export function extractSubjectTracking(manifest: AnalysisResultManifest): SubjectTrackingOutput | null {
+  const selected = manifest.outputs.selected_roi;
+  const track = manifest.outputs.roi_track;
+  const summary = manifest.outputs.tracking_summary;
+  const processingStatus = manifest.outputs.processing_status;
+  const provenance = manifest.outputs.tracking_provenance;
+  if (!selected || typeof selected !== "object" || !Array.isArray(track) || !summary || typeof summary !== "object") return null;
+  if (processingStatus !== "tracking_completed" && processingStatus !== "analysis_unavailable") return null;
+  return {
+    selected_roi: selected as SubjectTrackingOutput["selected_roi"],
+    roi_track: track as SubjectTrackingOutput["roi_track"],
+    tracking_summary: summary as SubjectTrackingOutput["tracking_summary"],
+    processing_status: processingStatus,
+    tracking_provenance: (provenance && typeof provenance === "object" ? provenance : {}) as Record<string, unknown>,
+  };
 }

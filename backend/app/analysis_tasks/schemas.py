@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -18,6 +18,7 @@ SCENE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 class TaskStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
+    AWAITING_INPUT = "awaiting_input"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -36,6 +37,9 @@ class TaskStage(str, Enum):
     CLIPPING_VIDEO = "clipping_video"
     EXTRACTING_FRAMES = "extracting_frames"
     AWAITING_ROI = "awaiting_roi"
+    VALIDATING_ROI = "validating_roi"
+    TRACKING_SUBJECT = "tracking_subject"
+    TRACKING_COMPLETED = "tracking_completed"
     ANALYZING_CAMERA = "analyzing_camera"
     VALIDATING_SCENE_PACKAGE = "validating_scene_package"
     CONVERTING_COORDINATES = "converting_coordinates"
@@ -72,6 +76,10 @@ class TaskErrorCode(str, Enum):
     CLIPPING_FAILED = "clipping_failed"
     FRAME_EXTRACTION_FAILED = "frame_extraction_failed"
     OUTPUT_UNAVAILABLE = "output_unavailable"
+    ROI_INVALID = "roi_invalid"
+    ROI_CONFLICT = "roi_conflict"
+    TRACKER_UNAVAILABLE = "tracker_unavailable"
+    TRACKING_FAILED = "tracking_failed"
 
 
 class AnalysisTaskError(BaseModel):
@@ -117,6 +125,12 @@ class RoiInput(BaseModel):
         if self.x + self.width > 1 or self.y + self.height > 1:
             raise ValueError("roi must stay inside normalized image bounds")
         return self
+
+
+class SubmitSubjectRoiRequest(RoiInput):
+    video_id: str = Field(pattern=VIDEO_ID_PATTERN.pattern)
+    frame_index: Literal[0]
+    coordinate_space: str = Field(pattern=r"^normalized_top_left$")
 
 
 class CreateAnalysisTaskRequest(BaseModel):
@@ -225,6 +239,11 @@ class AnalysisTaskRecord(BaseModel):
                 raise ValueError("succeeded task must be completed at 100 percent")
             if self.result_status not in (ResultStatus.READY, ResultStatus.PARTIAL) or not self.result_manifest:
                 raise ValueError("succeeded task requires a ready or partial result manifest")
+        if self.status == TaskStatus.AWAITING_INPUT:
+            if self.stage != TaskStage.AWAITING_ROI or self.progress != 50:
+                raise ValueError("awaiting input task must stop at awaiting_roi and 50 percent")
+            if self.result_status not in (ResultStatus.READY, ResultStatus.PARTIAL) or not self.result_manifest:
+                raise ValueError("awaiting input task requires a readable preprocessing result")
         if self.status in (TaskStatus.FAILED, TaskStatus.CANCELLED):
             if self.finished_at is None:
                 raise ValueError("terminal task must have finished_at")
@@ -293,6 +312,8 @@ class AnalysisTaskStatusResponse(BaseModel):
     progress: int
     data_mode: GaussianDataMode
     task_type: TaskType
+    video_id: str | None
+    roi: RoiInput | None
     result_status: ResultStatus
     warnings: list[str]
     error: AnalysisTaskError | None
