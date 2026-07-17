@@ -1,10 +1,11 @@
 import { getAnalysisMode } from "../data/analysis-modes";
-import { extractCameraMotionResult, extractGaussianResult, extractMotionCoaching } from "../data/task-results";
+import { extractCameraMotionResult, extractGaussianResult, extractMotionCoaching, extractVideoPreprocessing } from "../data/task-results";
 import { GaussianSplatViewer } from "../gaussian-viewer/GaussianSplatViewer";
 import type { AnalysisResultManifest, FrontendAnalysisDataMode } from "../types/analysis";
 import { AnalysisResult } from "./AnalysisResult";
 import { MotionCoachingCard } from "./MotionCoachingCard";
 import { PracticeScoringPanel } from "./PracticeScoringPanel";
+import { VideoPreprocessingResult } from "./VideoPreprocessingResult";
 
 interface TaskResultViewProps {
   manifest: AnalysisResultManifest;
@@ -19,6 +20,7 @@ export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
   const motionResult = extractCameraMotionResult(manifest);
   const gaussianManifest = extractGaussianResult(manifest);
   const coaching = extractMotionCoaching(manifest);
+  const preprocessing = extractVideoPreprocessing(manifest);
 
   return (
     <section className="task-result">
@@ -43,7 +45,9 @@ export function TaskResultView({ manifest, onReset }: TaskResultViewProps) {
         {manifest.warnings.map((warning) => <div className="message warning" key={warning}>{warning}</div>)}
       </div>
 
-      {motionResult ? (
+      {preprocessing ? (
+        <VideoPreprocessingResult result={preprocessing} onReset={onReset} />
+      ) : motionResult ? (
         <>
           <AnalysisResult
             result={motionResult}

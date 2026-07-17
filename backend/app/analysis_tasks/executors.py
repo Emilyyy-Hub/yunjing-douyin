@@ -8,6 +8,7 @@ from app.analysis_tasks.schemas import (
     AnalysisResultManifest,
     AnalysisTaskError,
     AnalysisTaskRecord,
+    ResultArtifact,
     ResultStatus,
     TaskErrorCode,
     TaskProvenance,
@@ -25,10 +26,17 @@ from app.practice.tracking import PRACTICE_FRAME_INTERVAL_SECONDS, track_practic
 from app.services.frame_extractor import (
     FFmpegNotInstalledError,
     FrameExtractionError,
+    ProcessingOutputError,
+    VideoClipError,
     VideoFileMissingError,
     VideoIdNotFoundError,
     VideoProbeError,
+    create_cpu_analysis_clip,
     extract_clip_frames,
+    extract_cpu_analysis_frames,
+    probe_video,
+    resolve_video_path,
+    validate_clip_range,
 )
 
 
@@ -169,6 +177,224 @@ class RealAnalysisExecutor(AnalysisExecutor):
                 stage=TaskStage.ANALYZING_CAMERA,
                 retryable=False,
             )
+        )
+
+
+class CpuVideoPreprocessingExecutor(AnalysisExecutor):
+    data_mode = GaussianDataMode.USER_VIDEO_REAL
+
+    def __init__(self, processed_root) -> None:
+        self.processed_root = processed_root
+
+    @staticmethod
+    def _failure(
+        code: TaskErrorCode,
+        message: str,
+        stage: TaskStage,
+        *,
+        retryable: bool,
+        details: dict | None = None,
+    ) -> TaskExecutionFailure:
+        return TaskExecutionFailure(
+            AnalysisTaskError(
+                code=code,
+                message=message,
+                stage=stage,
+                retryable=retryable,
+                details=details or {},
+            )
+        )
+
+    def execute(self, task: AnalysisTaskRecord, report_progress: ProgressCallback) -> AnalysisResultManifest:
+        video_id = task.video_id or ""
+        start_time = task.start_time
+        end_time = task.end_time
+        report_progress(TaskStage.VALIDATING_VIDEO, 15)
+        try:
+            video_path = resolve_video_path(video_id)
+        except (VideoIdNotFoundError, VideoFileMissingError) as exc:
+            raise self._failure(
+                TaskErrorCode.VIDEO_NOT_FOUND,
+                "找不到该 video_id 对应的已上传视频。",
+                TaskStage.VALIDATING_VIDEO,
+                retryable=False,
+                details={"video_id": video_id, "reason": "upload_missing"},
+            ) from exc
+
+        report_progress(TaskStage.PROBING_VIDEO, 30)
+        try:
+            metadata = probe_video(video_path)
+        except FFmpegNotInstalledError as exc:
+            raise self._failure(
+                TaskErrorCode.FFPROBE_UNAVAILABLE,
+                "ffprobe 当前不可用，无法读取视频元数据。",
+                TaskStage.PROBING_VIDEO,
+                retryable=True,
+                details={"tool": "ffprobe"},
+            ) from exc
+        except VideoProbeError as exc:
+            raise self._failure(
+                TaskErrorCode.VIDEO_INVALID,
+                "上传文件不是可处理的视频，或视频文件已经损坏。",
+                TaskStage.PROBING_VIDEO,
+                retryable=False,
+                details={"video_id": video_id, "reason": "probe_failed"},
+            ) from exc
+
+        if start_time is None or end_time is None:
+            raise self._failure(
+                TaskErrorCode.CLIP_INVALID,
+                "用户 CPU 分析需要明确的片段开始与结束时间。",
+                TaskStage.PROBING_VIDEO,
+                retryable=False,
+                details={"reason": "clip_range_missing"},
+            )
+        try:
+            validate_clip_range(metadata, start_time, end_time)
+        except VideoClipError as exc:
+            raise self._failure(
+                TaskErrorCode.CLIP_INVALID,
+                str(exc),
+                TaskStage.PROBING_VIDEO,
+                retryable=False,
+                details={
+                    "start_time": start_time,
+                    "end_time": end_time,
+                    "video_duration": metadata["duration"],
+                },
+            ) from exc
+
+        report_progress(TaskStage.CLIPPING_VIDEO, 50)
+        try:
+            temporary_dir, temporary_clip = create_cpu_analysis_clip(
+                video_path,
+                task.analysis_id,
+                start_time,
+                end_time,
+                self.processed_root,
+            )
+        except FFmpegNotInstalledError as exc:
+            raise self._failure(
+                TaskErrorCode.FFMPEG_UNAVAILABLE,
+                "FFmpeg 当前不可用，无法裁剪视频。",
+                TaskStage.CLIPPING_VIDEO,
+                retryable=True,
+                details={"tool": "ffmpeg"},
+            ) from exc
+        except VideoClipError as exc:
+            raise self._failure(
+                TaskErrorCode.CLIPPING_FAILED,
+                "FFmpeg 未能完成所选视频片段的裁剪。",
+                TaskStage.CLIPPING_VIDEO,
+                retryable=True,
+                details={"reason": "ffmpeg_clip_failed"},
+            ) from exc
+        except ProcessingOutputError as exc:
+            raise self._failure(
+                TaskErrorCode.OUTPUT_UNAVAILABLE,
+                str(exc),
+                TaskStage.CLIPPING_VIDEO,
+                retryable=True,
+                details={"reason": "output_not_writable"},
+            ) from exc
+
+        report_progress(TaskStage.EXTRACTING_FRAMES, 75)
+        try:
+            clip_path, frame_paths = extract_cpu_analysis_frames(
+                temporary_clip,
+                temporary_dir,
+                task.analysis_id,
+                self.processed_root,
+            )
+        except FFmpegNotInstalledError as exc:
+            raise self._failure(
+                TaskErrorCode.FFMPEG_UNAVAILABLE,
+                "FFmpeg 当前不可用，无法抽取视频帧。",
+                TaskStage.EXTRACTING_FRAMES,
+                retryable=True,
+                details={"tool": "ffmpeg"},
+            ) from exc
+        except FrameExtractionError as exc:
+            raise self._failure(
+                TaskErrorCode.FRAME_EXTRACTION_FAILED,
+                "FFmpeg 未能从裁剪片段中抽取视频帧。",
+                TaskStage.EXTRACTING_FRAMES,
+                retryable=True,
+                details={"reason": "ffmpeg_frame_extraction_failed"},
+            ) from exc
+        except ProcessingOutputError as exc:
+            raise self._failure(
+                TaskErrorCode.OUTPUT_UNAVAILABLE,
+                str(exc),
+                TaskStage.EXTRACTING_FRAMES,
+                retryable=True,
+                details={"reason": "output_not_writable"},
+            ) from exc
+
+        report_progress(TaskStage.AWAITING_ROI, 90)
+        artifact_base = f"/processed/tasks/{task.analysis_id}/preprocessing"
+        clip_url = f"{artifact_base}/{clip_path.name}"
+        frame_urls = [f"{artifact_base}/frames/{path.name}" for path in frame_paths]
+        warnings = [
+            "本结果只完成用户视频的真实 FFmpeg 预处理，尚未初始化或跟踪人物 ROI。",
+            "尚未执行 OpenCV 运镜分析，也未执行 VGGT、3DGS、点云或 Gaussian 处理。",
+        ]
+        requested = set(task.requested_outputs)
+        available = {"video_preprocessing"}
+        unavailable = sorted(requested - available)
+        if unavailable:
+            warnings.append(f"本阶段未生成请求输出：{', '.join(unavailable)}")
+        result_status = ResultStatus.READY if requested.issubset(available) else ResultStatus.PARTIAL
+        provenance = TaskProvenance(
+            source="ffmpeg_user_video_preprocessing",
+            data_mode=GaussianDataMode.USER_VIDEO_REAL,
+            is_real_inference=False,
+            is_real_training=False,
+            is_user_video=True,
+            is_current_upload_result=True,
+        )
+        artifacts = [ResultArtifact(name="selected_clip", status=ResultStatus.READY, url=clip_url)]
+        artifacts.extend(
+            ResultArtifact(name=f"frame_{index:04d}", status=ResultStatus.READY, url=url)
+            for index, url in enumerate(frame_urls, start=1)
+        )
+        return AnalysisResultManifest(
+            analysis_id=task.analysis_id,
+            result_status=result_status,
+            data_mode=GaussianDataMode.USER_VIDEO_REAL,
+            requested_outputs=task.requested_outputs,
+            outputs={
+                "video_preprocessing": {
+                    "video_id": video_id,
+                    "source_video": {"url": f"/uploads/{video_id}.mp4"},
+                    "selected_clip": {
+                        "start_time": start_time,
+                        "end_time": end_time,
+                        "duration": round(end_time - start_time, 3),
+                        "url": clip_url,
+                    },
+                    "video_metadata": metadata,
+                    "extracted_frames": frame_urls,
+                    "first_frame": frame_urls[0],
+                    "frame_count": len(frame_urls),
+                    "processing_status": "awaiting_roi",
+                    "provenance": {
+                        "source": "ffmpeg_user_video_preprocessing",
+                        "real_video_preprocessing": True,
+                        "roi_tracking_performed": False,
+                        "opencv_motion_analysis_performed": False,
+                        "vggt_performed": False,
+                        "three_dgs_performed": False,
+                    },
+                    "warnings": warnings,
+                    "errors": [],
+                }
+            },
+            artifacts=artifacts,
+            provenance=provenance,
+            warnings=warnings,
+            errors=[],
+            generated_at=utc_now(),
         )
 
 

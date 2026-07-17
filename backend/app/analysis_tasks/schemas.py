@@ -31,7 +31,11 @@ class TaskType(str, Enum):
 class TaskStage(str, Enum):
     CREATED = "created"
     QUEUED = "queued"
+    VALIDATING_VIDEO = "validating_video"
+    PROBING_VIDEO = "probing_video"
+    CLIPPING_VIDEO = "clipping_video"
     EXTRACTING_FRAMES = "extracting_frames"
+    AWAITING_ROI = "awaiting_roi"
     ANALYZING_CAMERA = "analyzing_camera"
     VALIDATING_SCENE_PACKAGE = "validating_scene_package"
     CONVERTING_COORDINATES = "converting_coordinates"
@@ -60,6 +64,14 @@ class TaskErrorCode(str, Enum):
     TASK_NOT_FOUND = "task_not_found"
     TASK_INTERRUPTED = "task_interrupted"
     INTERNAL_ERROR = "internal_error"
+    VIDEO_NOT_FOUND = "video_not_found"
+    VIDEO_INVALID = "video_invalid"
+    CLIP_INVALID = "clip_invalid"
+    FFMPEG_UNAVAILABLE = "ffmpeg_unavailable"
+    FFPROBE_UNAVAILABLE = "ffprobe_unavailable"
+    CLIPPING_FAILED = "clipping_failed"
+    FRAME_EXTRACTION_FAILED = "frame_extraction_failed"
+    OUTPUT_UNAVAILABLE = "output_unavailable"
 
 
 class AnalysisTaskError(BaseModel):
@@ -67,6 +79,14 @@ class AnalysisTaskError(BaseModel):
     message: str = Field(min_length=1)
     stage: TaskStage
     retryable: bool
+    details: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_public_error(self) -> "AnalysisTaskError":
+        public_payload = f"{self.message} {self.details}"
+        if re.search(r"(?:[A-Za-z]:[\\/]|file:/{1,3}|Traceback \(most recent call last\))", public_payload):
+            raise ValueError("task errors cannot expose local paths or Python tracebacks")
+        return self
 
 
 class TaskProvenance(BaseModel):
@@ -152,6 +172,9 @@ class CreateAnalysisTaskRequest(BaseModel):
             raise ValueError("public_sample requires scene_id")
         if self.task_type == TaskType.MOTION_ANALYSIS and self.data_mode != GaussianDataMode.PUBLIC_SAMPLE and not self.video_id:
             raise ValueError("non-public analysis requires video_id")
+        if self.task_type == TaskType.MOTION_ANALYSIS and self.data_mode == GaussianDataMode.USER_VIDEO_REAL:
+            if self.start_time is None or self.end_time is None:
+                raise ValueError("user_video_real preprocessing requires start_time and end_time")
         if len(set(self.requested_outputs)) != len(self.requested_outputs):
             raise ValueError("requested_outputs must be unique")
         if any(not item or len(item) > 64 or not re.fullmatch(r"[a-z][a-z0-9_]*", item) for item in self.requested_outputs):

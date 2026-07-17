@@ -7,6 +7,7 @@ import type {
   PathPoint,
   PracticeScoring,
   ShotType,
+  VideoPreprocessingResult,
 } from "../types/analysis";
 
 const SHOT_TYPES = new Set<ShotType>(["推镜头", "拉镜头", "横移跟拍", "固定机位"]);
@@ -61,4 +62,23 @@ export function extractPracticeScoring(manifest: AnalysisResultManifest): Practi
   if (!value || (value.status !== "ready" && value.status !== "score_unavailable")) return null;
   if (typeof value.reference_analysis_id !== "string" || typeof value.practice_video_id !== "string") return null;
   return value as PracticeScoring;
+}
+
+export function extractVideoPreprocessing(manifest: AnalysisResultManifest): VideoPreprocessingResult | null {
+  const value = manifest.outputs.video_preprocessing;
+  if (!value || typeof value !== "object") return null;
+  const result = value as Partial<VideoPreprocessingResult>;
+  if (
+    typeof result.video_id !== "string"
+    || result.processing_status !== "awaiting_roi"
+    || typeof result.first_frame !== "string"
+    || !result.first_frame.startsWith("/processed/")
+    || typeof result.frame_count !== "number"
+    || !Array.isArray(result.extracted_frames)
+    || result.extracted_frames.length !== result.frame_count
+    || !result.extracted_frames.every((url) => typeof url === "string" && url.startsWith("/processed/"))
+    || !result.selected_clip
+    || !result.video_metadata
+  ) return null;
+  return result as VideoPreprocessingResult;
 }

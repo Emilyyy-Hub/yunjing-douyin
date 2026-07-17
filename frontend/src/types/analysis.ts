@@ -65,7 +65,11 @@ export type AnalysisTaskType = "motion_analysis" | "practice_scoring";
 export type AnalysisTaskStage =
   | "created"
   | "queued"
+  | "validating_video"
+  | "probing_video"
+  | "clipping_video"
   | "extracting_frames"
+  | "awaiting_roi"
   | "analyzing_camera"
   | "validating_scene_package"
   | "converting_coordinates"
@@ -86,13 +90,22 @@ export type AnalysisTaskErrorCode =
   | "result_not_ready"
   | "task_not_found"
   | "task_interrupted"
-  | "internal_error";
+  | "internal_error"
+  | "video_not_found"
+  | "video_invalid"
+  | "clip_invalid"
+  | "ffmpeg_unavailable"
+  | "ffprobe_unavailable"
+  | "clipping_failed"
+  | "frame_extraction_failed"
+  | "output_unavailable";
 
 export interface AnalysisTaskError {
   code: AnalysisTaskErrorCode;
   message: string;
   stage: AnalysisTaskStage;
   retryable: boolean;
+  details?: Record<string, unknown>;
 }
 
 export interface CreateAnalysisTaskRequest {
@@ -154,6 +167,20 @@ export interface AnalysisResultManifest {
   warnings: string[];
   errors?: Array<Record<string, unknown>>;
   generated_at: string;
+}
+
+export interface VideoPreprocessingResult {
+  video_id: string;
+  source_video: { url: string };
+  selected_clip: { start_time: number; end_time: number; duration: number; url: string };
+  video_metadata: { duration: number; width: number; height: number; fps: number; codec?: string | null };
+  extracted_frames: string[];
+  first_frame: string;
+  frame_count: number;
+  processing_status: "awaiting_roi";
+  provenance: Record<string, unknown>;
+  warnings: string[];
+  errors: Array<Record<string, unknown>>;
 }
 
 export interface MotionCoaching {

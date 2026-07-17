@@ -78,8 +78,8 @@ export default function App() {
     if (!videoFile || !videoUrl || !videoId) return "请先上传一个 MP4 视频。";
     const trimError = getTrimError(duration, startTime, endTime);
     if (trimError) return trimError;
-    if (!roi) return "请在视频画面上拖拽框选人物或主体。";
-    if (!question.trim()) return "请填写想要提问的内容。";
+    if (mode === "mock" && !roi) return "请在视频画面上拖拽框选人物或主体。";
+    if (mode === "mock" && !question.trim()) return "请填写想要提问的内容。";
     return "";
   }
 

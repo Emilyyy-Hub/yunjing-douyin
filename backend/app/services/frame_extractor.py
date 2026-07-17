@@ -15,6 +15,7 @@ DEFAULT_FRAME_INTERVAL = 1.0
 MAX_FRAMES = 30
 MAX_CLIP_FRAMES = 60
 VIDEO_ID_PATTERN = re.compile(r"video_[A-Za-z0-9_-]{1,64}")
+ANALYSIS_ID_PATTERN = re.compile(r"analysis_[0-9a-f]{24}")
 
 
 class VideoIdNotFoundError(ValueError):
@@ -34,6 +35,14 @@ class VideoProbeError(ValueError):
 
 
 class FrameExtractionError(RuntimeError):
+    pass
+
+
+class VideoClipError(RuntimeError):
+    pass
+
+
+class ProcessingOutputError(RuntimeError):
     pass
 
 
@@ -142,6 +151,149 @@ def probe_video(video_path: Path) -> dict[str, float | int | str | None]:
         "fps": round(fps, 3),
         "codec": stream.get("codec_name"),
     }
+
+
+def validate_clip_range(metadata: dict[str, float | int | str | None], start_time: float, end_time: float) -> None:
+    duration = end_time - start_time
+    if start_time < 0:
+        raise VideoClipError("片段开始时间不能小于 0 秒。")
+    if end_time <= start_time:
+        raise VideoClipError("片段结束时间必须大于开始时间。")
+    if duration < 3 or duration > 10:
+        raise VideoClipError("分析片段长度必须为 3～10 秒。")
+    video_duration = float(metadata["duration"])
+    if end_time > video_duration + 0.05:
+        raise VideoClipError("所选片段超出视频时长。")
+
+
+def create_cpu_analysis_clip(
+    video_path: Path,
+    analysis_id: str,
+    start_time: float,
+    end_time: float,
+    processed_root: Path = PROCESSED_DIR,
+) -> tuple[Path, Path]:
+    """Create a real clipped MP4 in the existing task artifact boundary."""
+    if not ANALYSIS_ID_PATTERN.fullmatch(analysis_id):
+        raise ProcessingOutputError("分析任务标识无效。")
+    ffmpeg = _find_binary("ffmpeg")
+    root = processed_root.resolve()
+    task_dir = (root / "tasks" / analysis_id).resolve()
+    if root not in task_dir.parents:
+        raise ProcessingOutputError("任务输出目录无效。")
+    temporary_dir = task_dir / f".preprocessing_{uuid4().hex}"
+    try:
+        task_dir.mkdir(parents=True, exist_ok=True)
+        temporary_dir.mkdir()
+    except OSError as exc:
+        raise ProcessingOutputError("无法创建视频处理输出目录。") from exc
+
+    clip_path = temporary_dir / "selected_clip.mp4"
+    try:
+        result = _run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-ss",
+                f"{start_time:.6f}",
+                "-t",
+                f"{end_time - start_time:.6f}",
+                "-i",
+                str(video_path),
+                "-map",
+                "0:v:0",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "20",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                "-y",
+                str(clip_path),
+            ],
+            timeout=120,
+        )
+        if result.returncode != 0 or not clip_path.is_file() or clip_path.stat().st_size <= 0:
+            raise VideoClipError("FFmpeg 视频裁剪执行失败。")
+    except OSError as exc:
+        shutil.rmtree(temporary_dir, ignore_errors=True)
+        raise ProcessingOutputError("无法写入裁剪视频。") from exc
+    except Exception:
+        shutil.rmtree(temporary_dir, ignore_errors=True)
+        raise
+    return temporary_dir, clip_path
+
+
+def extract_cpu_analysis_frames(
+    clip_path: Path,
+    temporary_dir: Path,
+    analysis_id: str,
+    processed_root: Path = PROCESSED_DIR,
+    frame_interval: float = 0.5,
+) -> tuple[Path, list[Path]]:
+    """Extract first frame plus a bounded sequence, then publish atomically."""
+    if frame_interval <= 0:
+        raise FrameExtractionError("抽帧时间间隔必须大于 0 秒。")
+    try:
+        ffmpeg = _find_binary("ffmpeg")
+    except FFmpegNotInstalledError:
+        shutil.rmtree(temporary_dir, ignore_errors=True)
+        raise
+    frames_dir = temporary_dir / "frames"
+    try:
+        frames_dir.mkdir()
+    except OSError as exc:
+        shutil.rmtree(temporary_dir, ignore_errors=True)
+        raise ProcessingOutputError("无法创建抽帧输出目录。") from exc
+    output_pattern = frames_dir / "frame_%04d.jpg"
+    try:
+        result = _run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-i",
+                str(clip_path),
+                "-vf",
+                f"fps={1.0 / frame_interval:.12g}",
+                "-frames:v",
+                str(MAX_CLIP_FRAMES),
+                "-q:v",
+                "2",
+                "-start_number",
+                "1",
+                "-y",
+                str(output_pattern),
+            ],
+            timeout=120,
+        )
+        generated = sorted(frames_dir.glob("frame_*.jpg"))
+        if result.returncode != 0 or not generated:
+            raise FrameExtractionError("FFmpeg 抽帧执行失败。")
+        if len(generated) > MAX_CLIP_FRAMES:
+            raise FrameExtractionError("抽帧数量超过最大限制。")
+
+        root = processed_root.resolve()
+        final_dir = (root / "tasks" / analysis_id / "preprocessing").resolve()
+        if root not in final_dir.parents:
+            raise ProcessingOutputError("任务输出目录无效。")
+        if final_dir.exists():
+            shutil.rmtree(final_dir)
+        temporary_dir.replace(final_dir)
+    except OSError as exc:
+        shutil.rmtree(temporary_dir, ignore_errors=True)
+        raise ProcessingOutputError("无法发布视频处理产物。") from exc
+    except Exception:
+        shutil.rmtree(temporary_dir, ignore_errors=True)
+        raise
+    published_frames = sorted((final_dir / "frames").glob("frame_*.jpg"))
+    return final_dir / "selected_clip.mp4", published_frames
 
 
 def extract_frames(

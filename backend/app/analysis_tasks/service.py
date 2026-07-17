@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from app.analysis_tasks.executors import (
     AnalysisExecutor,
+    CpuVideoPreprocessingExecutor,
     MockAnalysisExecutor,
     PracticeScoringExecutor,
     PublicSampleAnalysisExecutor,
@@ -42,7 +43,7 @@ class AnalysisTaskService:
             GaussianDataMode.MOCK: MockAnalysisExecutor(),
             GaussianDataMode.PUBLIC_SAMPLE: PublicSampleAnalysisExecutor(),
             GaussianDataMode.OFFLINE_REAL_SAMPLE: RealAnalysisExecutor(GaussianDataMode.OFFLINE_REAL_SAMPLE),
-            GaussianDataMode.USER_VIDEO_REAL: RealAnalysisExecutor(GaussianDataMode.USER_VIDEO_REAL),
+            GaussianDataMode.USER_VIDEO_REAL: CpuVideoPreprocessingExecutor(self.repository.processed_root),
         }
         self.practice_executor = PracticeScoringExecutor(self.repository.get_result)
 
@@ -72,15 +73,17 @@ class AnalysisTaskService:
             result_manifest=None,
             provenance=TaskProvenance(
                 source="cpu_rule_based_practice_scoring" if request.task_type == TaskType.PRACTICE_SCORING else (
+                    "requested_cpu_video_preprocessing" if request.data_mode == GaussianDataMode.USER_VIDEO_REAL else (
                     "requested_real_executor" if is_real_mode else (
                     "configured_public_sample" if request.data_mode == GaussianDataMode.PUBLIC_SAMPLE else "built_in_mock_analysis"
+                    )
                     )
                 ),
                 data_mode=request.data_mode,
                 is_real_inference=False,
                 is_real_training=False,
                 is_user_video=request.task_type == TaskType.PRACTICE_SCORING or request.data_mode == GaussianDataMode.USER_VIDEO_REAL,
-                is_current_upload_result=request.task_type == TaskType.PRACTICE_SCORING,
+                is_current_upload_result=request.task_type == TaskType.PRACTICE_SCORING or request.data_mode == GaussianDataMode.USER_VIDEO_REAL,
             ),
             warnings=[],
             error=None,

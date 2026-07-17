@@ -542,6 +542,20 @@ textarea {
   margin: 14px 0 0;
 }
 
+.preprocessing-result {
+  display: grid;
+  gap: 16px;
+}
+
+.preprocessing-first-frame {
+  display: block;
+  width: min(100%, 720px);
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #090d18;
+}
+
 .gaussian-truth-grid div {
   padding: 9px 10px;
   border-radius: 6px;

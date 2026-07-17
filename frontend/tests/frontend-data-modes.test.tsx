@@ -21,7 +21,13 @@ const commonInput = {
 };
 
 assert.equal(buildAnalysisTaskRequest({ ...commonInput, mode: "mock" }).data_mode, "mock");
-assert.equal(buildAnalysisTaskRequest({ ...commonInput, mode: "user_video_real" }).data_mode, "user_video_real");
+assert.deepEqual(buildAnalysisTaskRequest({ ...commonInput, mode: "user_video_real", roi: null }), {
+  video_id: commonInput.videoId,
+  start_time: commonInput.startTime,
+  end_time: commonInput.endTime,
+  data_mode: "user_video_real",
+  requested_outputs: ["video_preprocessing"],
+});
 assert.deepEqual(
   buildAnalysisTaskRequest({ ...commonInput, mode: "public_sample", sceneId: " approved-scene " }),
   { scene_id: "approved-scene", data_mode: "public_sample", requested_outputs: ["gaussian_model"] },
@@ -41,7 +47,7 @@ const selectorMarkup = renderToStaticMarkup(
 );
 assert.match(selectorMarkup, /Mock 演示模式/);
 assert.match(selectorMarkup, /公开样例模式/);
-assert.match(selectorMarkup, /用户真实模式/);
+assert.match(selectorMarkup, /用户 CPU 分析模式/);
 assert.match(selectorMarkup, /sample_unavailable/);
 
 const failedTask: AnalysisTaskStatusResponse = {
@@ -87,6 +93,14 @@ for (const code of [
   "task_not_found",
   "task_interrupted",
   "internal_error",
+  "video_not_found",
+  "video_invalid",
+  "clip_invalid",
+  "ffmpeg_unavailable",
+  "ffprobe_unavailable",
+  "clipping_failed",
+  "frame_extraction_failed",
+  "output_unavailable",
 ] as const) {
   const errorMarkup = renderToStaticMarkup(
     <AnalysisProgress
@@ -141,6 +155,40 @@ const partialMarkup = renderToStaticMarkup(<TaskResultView manifest={partialMani
 assert.match(partialMarkup, /partial/);
 assert.doesNotMatch(partialMarkup, /scene-canvas/);
 assert.doesNotMatch(partialMarkup, /gaussian-viewer-canvas/);
+
+const preprocessingManifest: AnalysisResultManifest = {
+  ...mockManifest,
+  data_mode: "user_video_real",
+  requested_outputs: ["video_preprocessing"],
+  outputs: {
+    video_preprocessing: {
+      video_id: "video_0123456789ab",
+      source_video: { url: "/uploads/video_0123456789ab.mp4" },
+      selected_clip: { start_time: 0, end_time: 4, duration: 4, url: "/processed/tasks/analysis_0123456789abcdef01234567/preprocessing/selected_clip.mp4" },
+      video_metadata: { duration: 5, width: 160, height: 120, fps: 10, codec: "mpeg4" },
+      extracted_frames: ["/processed/tasks/analysis_0123456789abcdef01234567/preprocessing/frames/frame_0001.jpg"],
+      first_frame: "/processed/tasks/analysis_0123456789abcdef01234567/preprocessing/frames/frame_0001.jpg",
+      frame_count: 1,
+      processing_status: "awaiting_roi",
+      provenance: { roi_tracking_performed: false, opencv_motion_analysis_performed: false },
+      warnings: [],
+      errors: [],
+    },
+  },
+  provenance: {
+    source: "ffmpeg_user_video_preprocessing",
+    data_mode: "user_video_real",
+    is_real_inference: false,
+    is_real_training: false,
+    is_user_video: true,
+    is_current_upload_result: true,
+  },
+};
+const preprocessingMarkup = renderToStaticMarkup(<TaskResultView manifest={preprocessingManifest} onReset={() => undefined} />);
+assert.match(preprocessingMarkup, /真实视频预处理完成/);
+assert.match(preprocessingMarkup, /awaiting_roi/);
+assert.match(preprocessingMarkup, /frame_0001.jpg/);
+assert.doesNotMatch(preprocessingMarkup, /scene-canvas|gaussian-viewer-canvas/);
 
 const gaussianSample = {
   schema_version: "1.0",

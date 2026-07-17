@@ -178,14 +178,12 @@ class AnalysisTaskApiTests(unittest.TestCase):
         self.assertIsNone(failed.result_manifest)
 
     def test_real_runtime_unavailable_does_not_fallback_to_mock(self) -> None:
-        for mode in (GaussianDataMode.OFFLINE_REAL_SAMPLE, GaussianDataMode.USER_VIDEO_REAL):
-            with self.subTest(mode=mode):
-                task = self._create_pending(mode)
-                failed = self.service.execute(task.analysis_id)
-                self.assertEqual(failed.status, TaskStatus.FAILED)
-                self.assertEqual(failed.error.code, TaskErrorCode.RUNTIME_UNAVAILABLE)
-                self.assertEqual(failed.data_mode, mode)
-                self.assertNotEqual(failed.provenance.source, "built_in_mock_analysis")
+        task = self._create_pending(GaussianDataMode.OFFLINE_REAL_SAMPLE)
+        failed = self.service.execute(task.analysis_id)
+        self.assertEqual(failed.status, TaskStatus.FAILED)
+        self.assertEqual(failed.error.code, TaskErrorCode.RUNTIME_UNAVAILABLE)
+        self.assertEqual(failed.data_mode, GaussianDataMode.OFFLINE_REAL_SAMPLE)
+        self.assertNotEqual(failed.provenance.source, "built_in_mock_analysis")
 
     def test_task_persists_and_can_be_reloaded(self) -> None:
         task = self._create_pending()

@@ -10,7 +10,7 @@
 - 路线坐标为教学用相对坐标，不是真实世界米制测量结果。
 - 持久化任务状态使用 `pending`、`running`、`succeeded`、`failed`、`cancelled`。
 - 前端已有 `processing/completed/failed` 类型只用于旧 Mock 展示模型，不代表持久化任务状态。
-- 任务 API 错误统一包含 `code`、`message`、`stage` 和 `retryable`。
+- 任务 API 错误统一包含 `code`、`message`、`stage`、`retryable` 和可选的安全 `details`；不得返回绝对路径、堆栈或系统敏感信息。
 
 ## 2. 数据结构
 
@@ -198,6 +198,8 @@ HTTP `202 Accepted`
 
 请求必须且只能绑定一个 `video_id` 或 `scene_id`。`public_sample` 必须使用 `scene_id`，其他模式必须使用 `video_id`。
 
+用户 CPU 预处理使用 `data_mode=user_video_real`、`requested_outputs=["video_preprocessing"]`，并必须提供 `video_id`、`start_time` 和 `end_time`。本阶段不要求 ROI；ROI 将在真实首帧生成后进入下一阶段初始化。
+
 练习评分复用同一路由，但使用以下绑定，不得同时传 `video_id` 或 `scene_id`：
 
 ```json
@@ -244,7 +246,11 @@ GET /api/analyze/{analysis_id}
 
 - `created`
 - `queued`
+- `validating_video`
+- `probing_video`
+- `clipping_video`
 - `extracting_frames`
+- `awaiting_roi`
 - `analyzing_camera`
 - `validating_scene_package`
 - `converting_coordinates`
@@ -313,13 +319,16 @@ GET /api/analyze/{analysis_id}/result
 }
 ```
 
-错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted` 和 `internal_error`。
+错误码至少包括：`input_unavailable`、`runtime_unavailable`、`sample_unavailable`、`schema_invalid`、`convention_unverified`、`result_not_ready`、`task_not_found`、`task_interrupted`、`internal_error`、`video_not_found`、`video_invalid`、`clip_invalid`、`ffmpeg_unavailable`、`ffprobe_unavailable`、`clipping_failed`、`frame_extraction_failed` 和 `output_unavailable`。
+
+用户 CPU 预处理成功时，任务沿用现有终态模型返回 `succeeded/completed`，`outputs.video_preprocessing.processing_status` 为 `awaiting_roi`。该输出至少包含：`video_id`、安全的 `source_video` URL、`selected_clip`、`video_metadata`、`extracted_frames`、`first_frame`、`frame_count`、`provenance`、`warnings` 和 `errors`。裁剪视频与每一帧同时作为 `/processed/tasks/{analysis_id}/preprocessing/...` Artifact 记录。
 
 ## 5.2 Executor 与持久化边界
 
 - Mock Executor 只生成明确标记为 `mock` 的教学结果，所有真实推理/训练标识均为 `false`；
 - Public Sample Executor 在没有合法配置时以 `sample_unavailable` 失败，不生成虚假 URL；
-- Real Executor 当前以 `runtime_unavailable` 失败，不执行 GPU 工作，也不回退 Mock；
+- User CPU Preprocessing Executor 真实读取当前上传视频并执行 FFprobe、FFmpeg 裁剪和抽帧；它不执行 ROI 跟踪、运镜分析或 GPU 工作，也不回退 Mock；
+- `offline_real_sample` 的延期 GPU Executor 仍以 `runtime_unavailable` 失败；
 - 任务保存在 `backend/processed/tasks/{analysis_id}/task.json`；结果保存在同目录的 `result.json`；
 - JSON 使用同目录临时文件后原子替换，后端重启后仍可读取；遗留 `running` 任务恢复为 `failed/task_interrupted`。
 
@@ -331,7 +340,7 @@ GET /api/analyze/{analysis_id}/result
 - `succeeded`、`failed` 或 `cancelled` 后停止轮询，页面卸载时取消进行中的请求与轮询；
 - Camera Motion Viewer 只消费已校验的 `outputs.analysis_result`；Gaussian Viewer 只消费 `ready` artifact 与有效 manifest URL 一致的资源；
 - `partial` 只展示实际可用输出，`unavailable`、`invalid` 和 `result_not_ready` 不展示替代或伪造结果；
-- Public Sample 和 Real Executor 失败时不得自动回退 Mock。当前公开样例未配置、真实运行环境未启用，分别显示 `sample_unavailable` 和 `runtime_unavailable`。
+- Public Sample、User CPU Preprocessing 和延期 GPU Executor 失败时均不得自动回退 Mock。用户 CPU 模式显示真实处理阶段、裁剪/抽帧错误与首帧，成功后明确提示下一步初始化 ROI。
 
 ## 6. 抽取视频帧
 

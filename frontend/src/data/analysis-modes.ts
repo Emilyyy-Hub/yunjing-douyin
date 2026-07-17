@@ -35,10 +35,10 @@ export const ANALYSIS_MODES: readonly AnalysisModeDefinition[] = [
   },
   {
     value: "user_video_real",
-    label: "用户真实模式",
-    badge: "用户真实计算",
-    description: "请求当前上传视频的真实计算流程。",
-    sourceDescription: "真实计算环境尚未启用，不会自动回退为 Mock。",
+    label: "用户 CPU 分析模式",
+    badge: "真实视频预处理",
+    description: "真实裁剪当前上传视频并抽取帧序列，本阶段完成后等待 ROI 初始化。",
+    sourceDescription: "使用当前上传视频执行真实 FFmpeg 预处理；尚未执行 ROI 跟踪或 OpenCV 运镜分析。",
     isRealInference: false,
     isRealTraining: false,
   },
@@ -70,6 +70,15 @@ export function buildAnalysisTaskRequest(input: TaskRequestInput): CreateAnalysi
   }
 
   if (!input.videoId) throw new Error("请先上传一个 MP4 视频。");
+  if (input.mode === "user_video_real") {
+    return {
+      video_id: input.videoId,
+      start_time: input.startTime,
+      end_time: input.endTime,
+      data_mode: input.mode,
+      requested_outputs: ["video_preprocessing"],
+    };
+  }
   if (!input.roi) throw new Error("请在视频画面上拖拽框选人物或主体。");
   return {
     video_id: input.videoId,
@@ -78,8 +87,6 @@ export function buildAnalysisTaskRequest(input: TaskRequestInput): CreateAnalysi
     roi: input.roi,
     question: input.question,
     data_mode: input.mode,
-    requested_outputs: input.mode === "mock"
-      ? ["analysis_result", "coaching"]
-      : ["analysis_result", "coaching", "threejs_camera", "gaussian_model"],
+    requested_outputs: ["analysis_result", "coaching"],
   };
 }

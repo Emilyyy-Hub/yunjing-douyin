@@ -16,7 +16,11 @@ interface AnalysisProgressProps {
 const STAGE_LABELS: Record<string, string> = {
   created: "任务已创建",
   queued: "任务已排队",
+  validating_video: "正在校验上传视频",
+  probing_video: "正在读取真实视频元数据",
+  clipping_video: "正在裁剪所选片段",
   extracting_frames: "正在提取视频帧",
+  awaiting_roi: "视频预处理完成，等待人物 ROI 初始化",
   analyzing_camera: "正在分析相机数据",
   validating_scene_package: "正在验证场景数据",
   converting_coordinates: "正在转换可视化坐标",
